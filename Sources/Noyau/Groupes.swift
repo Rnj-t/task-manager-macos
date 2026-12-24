@@ -46,6 +46,9 @@ public struct PlanListe: Equatable, Sendable {
         /// L'icône et le nom de l'app ne sont en tête que s'il y a plusieurs fenêtres à regrouper.
         public var avecEntete: Bool
         public var lignes: [Double]
+
+        /// Un filet entre deux fenêtres de la même app : ni sous l'en-tête, ni en bas de la carte.
+        public var filets: [Double] { Array(lignes.dropFirst()) }
     }
 
     public var cartes: [Carte] = []
