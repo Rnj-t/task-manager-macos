@@ -1,0 +1,134 @@
+import AppKit
+import Noyau
+
+/// Choix de l'écran, avec un second écran simulé à droite du premier. Réservé aux tests automatiques.
+enum VerificationEcrans {
+    static func lancer() -> Bool {
+        guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else { return false }
+        NSApp.finishLaunching()
+        Verification.attendre(0.5)
+        for e in NSScreen.screens { print("écran : \(e.localizedName) \(e.frame)") }
+        guard NSScreen.screens.count == 2, let principal = NSScreen.screens.first, let second = NSScreen.screens.last else {
+            print("✗ deux écrans attendus")
+            return false
+        }
+        var echecs = 0
+        func controler(_ nom: String, _ reussi: Bool) {
+            print("\(reussi ? "✓" : "✗") \(nom)")
+            if !reussi { echecs += 1 }
+        }
+        let prefs = Preferences.partagees
+        let service = ServiceFenetres()
+        let panneau = Panneau(service: service)
+        panneau.installer()
+        func choisir(_ e: NSScreen, _ cote: Bord, _ reglette: Reglette) {
+            prefs.reglette = reglette
+            prefs.cote = cote
+            prefs.choisirEcran(Ecrans.identifiant(e), nom: e.localizedName)
+            Verification.attendre(0.6)
+        }
+        /// Amène le pointeur au bord, comme à la main.
+        func approcher(_ e: NSScreen, _ cote: Bord) {
+            let y = principal.frame.maxY - e.visibleFrame.midY
+            let bord = cote == .gauche ? e.frame.minX + 3 : e.frame.maxX - 3
+            for i in stride(from: 8.0, through: 0, by: -1) {
+                Verification.deplacerSouris(bord + (cote == .gauche ? 1 : -1) * i * 25, y)
+                Verification.attendre(0.02)
+            }
+            Verification.attendre(1.4)
+        }
+        func partir() {
+            Verification.deplacerSouris(principal.frame.midX, 40)
+            Verification.attendre(1.3)
+        }
+        /// Aucune partie du panneau ne doit toucher l'autre écran, même transparente.
+        func reste(_ e: NSScreen) -> Bool { e.frame.minX <= panneau.cadreFenetre.minX && panneau.cadreFenetre.maxX <= e.frame.maxX }
+
+        partir()
+        choisir(second, .gauche, .bord)
+        controler("le bord se place sur l'écran choisi", panneau.cadreVisible.maxX == second.frame.minX + 14)
+        controler("au repos, rien ne déborde sur l'écran voisin", reste(second))
+        Verification.photographier("21-second-ecran-repos", ecran: 2)
+        Verification.photographier("21b-ecran-voisin")
+        approcher(second, .gauche)
+        controler("le panneau s'ouvre contre l'autre écran", panneau.estOuvert && abs(panneau.cadreVisible.minX - second.frame.minX - 12) < 1)
+        controler("ouvert, rien ne déborde sur l'écran voisin", reste(second))
+        Verification.photographier("22-second-ecran-ouvert", ecran: 2)
+        partir()
+        controler("le panneau se replie", !panneau.estOuvert)
+
+        choisir(second, .droite, .bord)
+        approcher(second, .droite)
+        controler("le panneau s'ouvre au bord extérieur", panneau.estOuvert && second.frame.contains(panneau.cadreVisible))
+        partir()
+
+        choisir(principal, .droite, .toujours)
+        Verification.photographier("23-reglette-entre-deux-ecrans")
+        approcher(principal, .droite)
+        controler("la réglette ouvre le panneau entre deux écrans", panneau.estOuvert && principal.frame.contains(panneau.cadreVisible))
+        Verification.photographier("23b-panneau-entre-deux-ecrans")
+        partir()
+
+        choisir(second, .gauche, .bord)
+        let selecteur = Selecteur(service: service)
+        selecteur.ouvrir(maintenu: false)
+        Verification.attendre(1)
+        controler("le sélecteur s'affiche sur l'écran choisi", selecteur.cadreVisible.map(second.frame.contains) ?? false)
+        selecteur.fermer()
+        // Le premier écran est assez large pour les grandes lignes et les grandes vignettes.
+        choisir(principal, .gauche, .bord)
+        approcher(principal, .gauche)
+        controler("écran large : le panneau s'élargit", panneau.estOuvert && abs(panneau.cadreVisible.width - 460) < 1)
+        controler("écran large : les lignes grandissent, avec les récentes", (panneau.premiereLigne?.cadre.height ?? 0) >= 68 && panneau.recentesVisibles)
+        Verification.photographier("30-ecran-large-panneau")
+        if let long = panneau.cleDuTitre("Compte rendu") { panneau.survoler(long) }
+        Verification.attendre(1)
+        Verification.photographier("30-ecran-large-survol")
+        partir()
+        selecteur.ouvrir(maintenu: false)
+        Verification.attendre(1.5)
+        controler("écran large : le sélecteur a de grandes vignettes et tient dans l'écran",
+                  selecteur.cadreVisible.map { $0.width > 1092 && principal.visibleFrame.contains($0) } ?? false)
+        Verification.photographier("30-ecran-large-selecteur")
+        selecteur.fermer()
+        // Une taille par écran.
+        prefs.taille = 125
+        prefs.tailleParEcran = true
+        prefs.choisirTaille(150, sur: Ecrans.identifiant(second))
+        choisir(second, .gauche, .bord)
+        controler("le second écran a sa taille", panneau.cadreVisible.maxX == second.frame.minX + 21)
+        approcher(second, .gauche)
+        controler("le panneau s'y ouvre à 150 %", panneau.estOuvert && abs(panneau.cadreVisible.width - 630) < 1)
+        controler("agrandi, rien ne déborde sur l'écran voisin", reste(second))
+        Verification.photographier("29-taille-second-ecran", ecran: 2)
+        partir()
+        choisir(principal, .gauche, .bord)
+        controler("l'autre écran garde la taille commune", panneau.cadreVisible.maxX == principal.frame.minX + 18)
+        prefs.choisirTaille(100, sur: Ecrans.identifiant(principal))
+        Verification.attendre(0.6)
+        controler("il change sans toucher au second", panneau.cadreVisible.maxX == principal.frame.minX + 14 && prefs.taille(sur: second) == 150)
+        let reglages = Reglages()
+        reglages.ouvrir(.taille)
+        Verification.attendre(0.8)
+        Verification.photographier("29-taille-par-ecran")
+        prefs.tailleParEcran = false
+        Verification.attendre(0.6)
+        controler("une seule taille partout", panneau.cadreVisible.maxX == principal.frame.minX + 18 && prefs.taille(sur: second) == 125)
+        Verification.photographier("29-taille-commune")
+        prefs.taille = 100
+        choisir(second, .gauche, .bord)
+        reglages.ouvrir()
+        Verification.attendre(0.8)
+        Verification.photographier("24-reglage-ecran")
+
+        // Débranche l'écran simulé.
+        if let pid = ProcessInfo.processInfo.environment["TM_ECRAN"].flatMap(pid_t.init) { kill(pid, SIGTERM) }
+        Verification.attendre(4)
+        controler("écran débranché : le panneau revient sur l'écran restant",
+                  NSScreen.screens.count == 1 && panneau.cadreVisible.maxX == NSScreen.screens[0].frame.minX + 14)
+        Verification.photographier("25-ecran-debranche")
+        reglages.fermer()
+        prefs.choisirEcran("", nom: "")
+        return echecs == 0
+    }
+}

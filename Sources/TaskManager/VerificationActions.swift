@@ -1,0 +1,240 @@
+import AppKit
+import Carbon.HIToolbox
+import Noyau
+
+/// Essais au clavier de l'app installée, depuis un second processus. Réservé aux tests automatiques :
+/// ils déplacent et ferment de vraies fenêtres.
+enum VerificationActions {
+    private static let service = ServiceFenetres()
+    private static var echecs: [String] = []
+
+    static func lancer() -> Bool {
+        guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
+              let dossier = ProcessInfo.processInfo.environment["TM_ESSAIS"], let ecran = NSScreen.screens.first else { return false }
+        NSApp.finishLaunching()
+        let zone = Cadre(appKit: ecran.visibleFrame)
+        Verification.deplacerSouris(700, 40)
+        Verification.attendre(1)
+
+        guard let cible = devant() else { print("aucune fenêtre devant"); return false }
+        print("fenêtre d'essai : \(cible.libelle), largeur \(cible.cadre.largeur)")
+        print("animations réduites par macOS : \(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)")
+        let origine = cible.cadre
+        touche(kVK_LeftArrow, fleche)
+        var etapes: [Double] = []
+        for _ in 0..<30 {
+            if let l = service.fenetresVisibles().first(where: { $0.identifiant == cible.identifiant })?.cadre.largeur, etapes.last != l { etapes.append(l) }
+            Verification.attendre(0.015)
+        }
+        print("largeurs relevées pendant le rangement : \(etapes)")
+        controler("le rangement est animé", etapes.count > 3)
+        Verification.attendre(1.5)
+        let aGauche = proche(devant()?.cadre, Rangement.gauche.cadre(dans: zone))
+        controler("ranger à gauche", aGauche)
+        Verification.photographier("15-rangee-a-gauche")
+        // Sans message à l'écran, le clic tomberait sur le bureau et écarterait toutes les fenêtres.
+        guard aGauche else { return bilan() }
+        // Bouton « Annuler » du message, en bas de l'écran.
+        Verification.cliquer(ecran.visibleFrame.midX + 166, ecran.frame.maxY - ecran.visibleFrame.minY - 42)
+        Verification.attendre(1.5)
+        controler("annuler le rangement", proche(service.fenetresVisibles().first { $0.identifiant == cible.identifiant }?.cadre, origine))
+        Verification.deplacerSouris(700, 40)
+        touche(kVK_RightArrow, fleche)
+        Verification.attendre(1.5)
+        controler("ranger à droite", proche(devant()?.cadre, Rangement.droite.cadre(dans: zone)))
+        touche(kVK_Return, [.maskControl, .maskAlternate])
+        Verification.attendre(1.5)
+        controler("remplir l'écran", proche(devant()?.cadre, Rangement.remplir.cadre(dans: zone)))
+
+        // ⌥Tab maintenu, puis relâché.
+        let avant = service.fenetresVisibles()
+        modificateur(true)
+        touche(kVK_Tab, [.maskAlternate])
+        Verification.attendre(1)
+        Verification.photographier("16-option-tab")
+        let ouvert = surfaces().contains { $0.width > 500 && $0.height > 200 }
+        modificateur(false)
+        Verification.attendre(1.5)
+        controler("⌥Tab ouvre le sélecteur", ouvert)
+        controler("relâcher ⌥ passe à la fenêtre précédente", avant.count > 1 && devant()?.identifiant == avant[1].identifiant)
+
+        ouvrirMenu()
+        Verification.attendre(1.5)
+        Verification.photographier("20-menu")
+        touche(kVK_Escape, [])
+        Verification.attendre(0.5)
+
+        // Réduire, rouvrir, fermer.
+        guard let voyage = service.fenetresVisibles().first(where: { $0.libelle.hasPrefix("Voyage") }) else {
+            controler("retrouver Voyage.txt", false)
+            return bilan()
+        }
+        controler("réduire", agir(.reduire(true), voyage))
+        Verification.attendre(1.5)
+        controler("la fenêtre réduite quitte l'écran", !visible(voyage))
+        var reduite: Fenetre?
+        service.completer(service.fenetresVisibles()) { reduite = $0.first { $0.reduite && $0.libelle.hasPrefix("Voyage") } }
+        Verification.attendre(1.5)
+        controler("la fenêtre réduite reste dans la liste", reduite != nil)
+        if let reduite { service.basculer(vers: reduite) }
+        Verification.attendre(2)
+        controler("rouvrir la fenêtre réduite", devant()?.identifiant == voyage.identifiant)
+        if let v = service.fenetresVisibles().first(where: { $0.identifiant == voyage.identifiant }) { controler("fermer", agir(.fermer, v)) }
+        Verification.attendre(1.5)
+        controler("la fenêtre fermée a disparu", !visible(voyage))
+
+        // Une longue liste.
+        let notes = (1...15).map { URL(fileURLWithPath: "\(dossier)/Note \($0).txt") }
+        for n in notes { try? "note".write(to: n, atomically: true, encoding: .utf8) }
+        let textEdit = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        NSWorkspace.shared.open(notes, withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
+        Verification.attendre(5)
+        print("fenêtres ouvertes : \(service.fenetresVisibles().count)")
+        touche(kVK_Space, [.maskControl, .maskAlternate])
+        Verification.attendre(2)
+        Verification.photographier("17-longue-liste")
+        controler("⌃⌥Espace ouvre le panneau", panneauOuvert(ecran))
+        touche(kVK_Escape, [])
+        Verification.attendre(1)
+        controler("Échap referme le panneau", !panneauOuvert(ecran))
+
+        // Plein écran : les autres fenêtres sont alors sur un autre bureau.
+        if let f = devant() {
+            pleinEcran(f, true)
+            Verification.attendre(4)
+            let ailleurs = service.fenetresAilleurs()
+            print("fenêtres sur un autre bureau : \(ailleurs.count), \(Set(ailleurs.compactMap(\.lieu)))")
+            controler("les fenêtres de l'autre bureau restent listées", ailleurs.count > 5)
+            Verification.photographier("18-plein-ecran")
+            controler("le bord disparaît en plein écran", surfaces().allSatisfy { $0.width < 200 })
+            touche(kVK_Space, [.maskControl, .maskAlternate])
+            Verification.attendre(2)
+            Verification.photographier("18b-panneau-en-plein-ecran")
+            controler("le panneau s'ouvre en plein écran", panneauOuvert(ecran))
+            // Une ligne du bas : sa fenêtre est sur l'autre bureau.
+            for d in [150.0, 160, 170] { Verification.deplacerSouris(200, ecran.frame.height / 2 + d); Verification.attendre(0.05) }
+            Verification.attendre(2)
+            Verification.photographier("18c-apercu-autre-bureau")
+            Verification.deplacerSouris(700, 40)
+            touche(kVK_Escape, [])
+            Verification.attendre(1)
+            modificateur(true)
+            touche(kVK_Tab, [.maskAlternate])
+            Verification.attendre(2)
+            Verification.photographier("18d-option-tab-autres-bureaux")
+            controler("⌥Tab montre les fenêtres des autres bureaux", surfaces().contains { $0.width > 800 && $0.height > 400 })
+            touche(kVK_Escape, [.maskAlternate])
+            modificateur(false)
+            Verification.attendre(1)
+            if let autre = ailleurs.first(where: { $0.pid != f.pid }) {
+                service.basculer(vers: autre)
+                Verification.attendre(3)
+                controler("rejoindre « \(autre.libelle) » sur l'autre bureau", devant()?.identifiant == autre.identifiant)
+            }
+        }
+
+        // Stage Manager occupe le bord gauche : le panneau passe à droite.
+        stageManager(true)
+        Verification.attendre(3)
+        for _ in 0..<2 { touche(kVK_Space, [.maskControl, .maskAlternate]); Verification.attendre(1.5) }
+        Verification.photographier("19-stage-manager")
+        controler("le bord passe à droite avec Stage Manager", surfaces().contains { $0.midX > ecran.frame.midX })
+        stageManager(false)
+        return bilan()
+    }
+
+    private static func bilan() -> Bool {
+        print("échecs : \(echecs)")
+        return echecs.isEmpty
+    }
+
+    private static func controler(_ nom: String, _ reussi: Bool) {
+        print("\(reussi ? "✓" : "✗") \(nom)")
+        if !reussi { echecs.append(nom) }
+    }
+
+    private static func devant() -> Fenetre? { service.fenetresVisibles().first }
+    private static func visible(_ f: Fenetre) -> Bool { service.fenetresVisibles().contains { $0.identifiant == f.identifiant } }
+
+    private static func proche(_ a: Cadre?, _ b: Cadre) -> Bool {
+        guard let a else { return false }
+        let ecart = max(abs(a.x - b.x), abs(a.y - b.y), abs(a.largeur - b.largeur), abs(a.hauteur - b.hauteur))
+        if ecart > 3 { print("  obtenu \(a), voulu \(b)") }
+        return ecart <= 3
+    }
+
+    private static func agir(_ action: ServiceFenetres.Action, _ f: Fenetre) -> Bool {
+        var resultat = false
+        service.agir(action, sur: f) { resultat = $0 }
+        Verification.attendre(1)
+        return resultat
+    }
+
+    /// Surfaces visibles de l'app installée, marges du verre comprises.
+    private static func surfaces() -> [CGRect] {
+        let pids = NSRunningApplication.runningApplications(withBundleIdentifier: Identite.identifiant).map(\.processIdentifier)
+            .filter { $0 != ProcessInfo.processInfo.processIdentifier }
+        let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return infos.compactMap { i in
+            guard let pid = i[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let c = i[kCGWindowBounds as String] as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: c)
+        }
+        // L'ombrage du sélecteur couvre tout l'écran : il ne compte pas.
+        .filter { r in r.height > 60 && !NSScreen.screens.contains { $0.frame.size == r.size } }
+    }
+
+    private static func panneauOuvert(_ ecran: NSScreen) -> Bool {
+        surfaces().contains { $0.width > 400 && $0.minX >= -Flottante.marge && $0.maxX <= ecran.frame.width + Flottante.marge }
+    }
+
+    /// Clique sur l'icône de la barre des menus.
+    private static func ouvrirMenu() {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Identite.identifiant).map(\.processIdentifier)
+            .first(where: { $0 != ProcessInfo.processInfo.processIdentifier }) else { return }
+        var barre: CFTypeRef?, icones: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), "AXExtrasMenuBar" as CFString, &barre) == .success, let barre,
+              AXUIElementCopyAttributeValue(barre as! AXUIElement, kAXChildrenAttribute as CFString, &icones) == .success,
+              let icone = (icones as? [AXUIElement])?.first else { return controler("trouver l'icône du menu", false) }
+        var position: CFTypeRef?
+        AXUIElementCopyAttributeValue(icone, kAXPositionAttribute as CFString, &position)
+        var p = CGPoint.zero
+        if let position { AXValueGetValue(position as! AXValue, .cgPoint, &p) }
+        Verification.cliquer(p.x + 12, p.y + 12)
+    }
+
+    /// Un vrai clavier ajoute ces deux marques aux flèches.
+    private static let fleche: CGEventFlags = [.maskControl, .maskAlternate, .maskSecondaryFn, .maskNumericPad]
+    private static let source = CGEventSource(stateID: .hidSystemState)
+
+    private static func touche(_ code: Int, _ drapeaux: CGEventFlags) {
+        for bas in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: bas)
+            e?.flags = drapeaux
+            e?.post(tap: .cghidEventTap)
+            Verification.attendre(0.05)
+        }
+    }
+
+    private static func modificateur(_ bas: Bool) {
+        let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Option), keyDown: bas)
+        e?.flags = bas ? .maskAlternate : []
+        e?.post(tap: .cghidEventTap)
+        Verification.attendre(0.1)
+    }
+
+    private static func pleinEcran(_ f: Fenetre, _ oui: Bool) {
+        let app = AXUIElementCreateApplication(f.pid)
+        var principale: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &principale) == .success, let principale else { return }
+        AXUIElementSetAttributeValue(principale as! AXUIElement, "AXFullScreen" as CFString, oui ? kCFBooleanTrue : kCFBooleanFalse)
+    }
+
+    private static func stageManager(_ oui: Bool) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        p.arguments = ["write", "com.apple.WindowManager", "GloballyEnabled", "-bool", oui ? "true" : "false"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+}
