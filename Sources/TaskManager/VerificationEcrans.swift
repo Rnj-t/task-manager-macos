@@ -37,6 +37,7 @@ enum VerificationEcrans {
                 Verification.attendre(0.02)
             }
             Verification.attendre(1.4)
+            Verification.attendreQue { !panneau.enMouvement }
         }
         func partir() {
             Verification.deplacerSouris(principal.frame.midX, 40)

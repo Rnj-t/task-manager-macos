@@ -213,10 +213,17 @@ enum Verification {
             controler("\(taille) % : il tient dans l'écran", ecran.visibleFrame.contains(panneau.cadreVisible))
             controler("\(taille) % : les récentes laissent leur place à la liste", !panneau.recentesVisibles)
             if taille == 150 {
+                attendreQue { !panneau.enMouvement }
                 let ligne = panneau.premiereLigne
                 if let c = ligne?.cadre, panneau.cadreVisible.contains(c) {
-                    for d in [6.0, 3, 0] { deplacerSouris(c.midX + d, ecran.frame.maxY - c.midY); attendre(0.05) }
-                    attendre(0.2)
+                    // Le pointeur bouge un peu jusqu'à la réponse, comme une main.
+                    var d = 6.0
+                    attendreQue {
+                        d = d == 0 ? 6 : d - 3
+                        deplacerSouris(c.midX + d, ecran.frame.maxY - c.midY)
+                        attendre(0.1)
+                        return panneau.choisie == ligne?.cle
+                    }
                     controler("150 % : la ligne sous le pointeur est choisie", panneau.choisie == ligne?.cle)
                 } else {
                     controler("150 % : la première ligne est visible", false)
