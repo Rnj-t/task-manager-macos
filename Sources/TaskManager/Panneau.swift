@@ -736,6 +736,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     // MARK: Vérifications automatiques
 
     var cadreVisible: NSRect { fenetre.cadreVerre }
+    var enMouvement: Bool { glissement.enCours }
     var cadreFenetre: NSRect { fenetre.frame }
     var cadreReglette: NSRect { fenetreTrait.isVisible ? fenetreTrait.frame : fenetreReglette.cadreVerre }
     var pointsCreux: Int { reglette.pointsCreux }

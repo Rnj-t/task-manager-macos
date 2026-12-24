@@ -6,7 +6,7 @@ import Noyau
 final class Updater {
     static let partage = Updater(folder: URL(fileURLWithPath: NSHomeDirectory())
         .appendingPathComponent("Library/Application Support/Task Manager/Mises à jour", isDirectory: true))
-    static let changement = Notification.Name("local.task-manager.mise-a-jour")
+    nonisolated static let changement = Notification.Name("local.task-manager.mise-a-jour")
 
     enum State: Equatable {
         case idle, checking, upToDate
