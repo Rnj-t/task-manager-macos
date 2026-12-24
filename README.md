@@ -8,7 +8,8 @@ Gestionnaire de fenêtres gratuit et open source pour macOS 27 et plus, sur les 
 - **⌥Tab** ouvre le sélecteur. Relâcher ⌥ passe à la fenêtre choisie.
 - **⌃⌥ + numéro** va directement à une fenêtre, **⌃⌥Espace** ouvre le panneau.
 - **⌃⌥← ⌃⌥→ ⌃⌥↩** rangent la fenêtre active à gauche, à droite ou sur tout l'écran.
-- L'icône de la barre des menus donne accès aux réglages : écran, côté, taille, teinte du verre, raccourcis, apps, autorisations.
+- **Plusieurs écrans** : une fenêtre d'un autre écran apparaît en réduction à côté du panneau, avec le nom de son écran, et un contour bleu la désigne là où elle est. Le pointeur la rejoint quand tu la choisis ; un réglage permet de l'éviter, ou de le faire aussi sur le même écran.
+- L'icône de la barre des menus donne accès aux réglages : écran, côté, curseur, taille, teinte du verre, raccourcis, apps, autorisations.
 
 ![Sélecteur ⌥Tab](Captures/selecteur.jpg)
 

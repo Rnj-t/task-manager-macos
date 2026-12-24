@@ -93,6 +93,46 @@ enum VerificationEcrans {
                   selecteur.cadreVisible.map { $0.width > 1092 && principal.visibleFrame.contains($0) } ?? false)
         Verification.photographier("30-ecran-large-selecteur")
         selecteur.fermer()
+        // Une fenêtre de l'autre écran : montrée en réduction ici, entourée là-bas, et le pointeur la rejoint.
+        if let f = service.fenetresVisibles().first(where: { $0.libelle.hasPrefix("Voyage") }) {
+            let la = NSRect(x: second.frame.minX + 300, y: second.frame.minY + 200, width: 700, height: 420)
+            func voyage() -> Fenetre? { service.fenetresVisibles().first { $0.identifiant == f.identifiant } }
+            service.agir(.placer(Cadre(appKit: la)), sur: f) { if !$0 { print("  fenêtre non placée") } }
+            controler("la fenêtre d'essai est sur le second écran", voyage().map { second.frame.contains($0.cadre.rectAppKit) } ?? false)
+            func ouvrirEtSurvoler() -> String? {
+                partir()
+                approcher(principal, .gauche)
+                guard let cle = panneau.cleDuTitre("Voyage") else { return nil }
+                panneau.survoler(cle)
+                return cle
+            }
+            if let cle = ouvrirEtSurvoler() {
+                controler("elle est montrée entière à côté du panneau",
+                          panneau.cadreApercu.map { principal.visibleFrame.contains($0) && $0.minX >= panneau.cadreVisible.maxX && $0.width < 700 } ?? false)
+                controler("un contour la désigne sur son écran", panneau.cadreContour == voyage()?.cadre.rectAppKit)
+                Verification.attendre(0.5)
+                Verification.photographier("31-apercu-autre-ecran")
+                Verification.photographier("31b-contour-autre-ecran", ecran: 2)
+                panneau.allerPourEssai(cle)
+                controler("le pointeur rejoint la fenêtre choisie", voyage()?.cadre.rectAppKit.contains(NSEvent.mouseLocation) ?? false)
+                controler("le contour disparaît", panneau.cadreContour == nil)
+            } else {
+                controler("retrouver la fenêtre d'essai dans la liste", false)
+            }
+            prefs.suiviCurseur = .jamais
+            if let cle = ouvrirEtSurvoler() {
+                let avant = NSEvent.mouseLocation
+                panneau.allerPourEssai(cle)
+                Verification.attendre(1)
+                controler("réglé sur « Jamais », il reste en place", NSEvent.mouseLocation == avant)
+            }
+            prefs.suiviCurseur = .autreEcran
+            if let actuelle = voyage() { service.agir(.placer(f.cadre), sur: actuelle) { _ in } }
+            Verification.attendre(1)
+            partir()
+        } else {
+            controler("retrouver Voyage.txt", false)
+        }
         // Une taille par écran.
         prefs.taille = 125
         prefs.tailleParEcran = true

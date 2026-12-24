@@ -52,3 +52,35 @@ public struct Ressort: Equatable, Sendable {
         abs(valeur - cible) < tolerance && abs(vitesse) < tolerance * 12
     }
 }
+
+/// Un mouvement de ressort calculé d'avance, de bout en bout. Le système peut alors le jouer seul, même quand l'app est occupée.
+public struct Trajet: Equatable, Sendable {
+    /// Entre deux positions. Le système complète pour les écrans plus rapides.
+    public static let pas = 1.0 / 120
+
+    public private(set) var valeurs: [Double] = []
+    private var vitesses: [Double] = []
+
+    public init(de depart: Double, a arrivee: Double, vitesse: Double = 0, _ reglage: ReglageRessort) {
+        var ressort = Ressort(depart)
+        ressort.cible = arrivee
+        ressort.vitesse = vitesse
+        let tolerance = max(abs(arrivee - depart) / 1000, 0.01)
+        while !ressort.estArrive(a: tolerance), valeurs.count < 360 {
+            valeurs.append(ressort.valeur)
+            vitesses.append(ressort.vitesse)
+            ressort.avancer(Self.pas, reglage)
+        }
+        valeurs.append(arrivee)
+        vitesses.append(0)
+    }
+
+    public var duree: Double { Double(valeurs.count - 1) * Self.pas }
+
+    /// Position et vitesse après ce temps, pour repartir de là si le mouvement change en route.
+    public func etat(a secondes: Double) -> (valeur: Double, vitesse: Double) {
+        let rang = min(max(secondes, 0) / Self.pas, Double(valeurs.count - 1))
+        let i = Int(rang), j = min(i + 1, valeurs.count - 1), part = rang - Double(i)
+        return (valeurs[i] + (valeurs[j] - valeurs[i]) * part, vitesses[i] + (vitesses[j] - vitesses[i]) * part)
+    }
+}

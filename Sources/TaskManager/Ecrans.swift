@@ -16,6 +16,12 @@ enum Ecrans {
         return voulu.isEmpty ? nil : NSScreen.screens.first { identifiant($0) == voulu }
     }
 
+    /// Écran qui montre la plus grande part de la fenêtre.
+    static func principal(de f: Fenetre) -> NSScreen? {
+        let ecrans = NSScreen.screens
+        return ChoixEcran.principal(de: f.cadre, parmi: ecrans.map { Cadre(appKit: $0.frame) }).map { ecrans[$0] }
+    }
+
     /// Place du panneau en hauteur. Il descend à côté du Dock s'il reste assez de largeur, sinon il s'arrête au-dessus.
     static func zonePanneau(_ ecran: NSScreen) -> NSRect {
         var zone = ecran.visibleFrame

@@ -340,6 +340,10 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
         for vue in vues.values where vue.fenetre.identifiant == identifiant { vue.poser(image) }
     }
 
+    // Pour les vérifications automatiques.
+    var selection: NSRect { lentille.convert(lentille.cadreAffiche, to: self) }
+    var selectionEnMouvement: Bool { lentille.enMouvement }
+
     /// Position d'une ligne, pour placer une bulle à côté.
     func cadre(de cle: String) -> NSRect? { vues[cle].map { $0.convert($0.bounds, to: self) } }
 }
@@ -410,6 +414,8 @@ final class CarteRecente: VueCible {
 }
 
 final class LigneFenetre: VueCible {
+    /// Le titre et le détail. Au survol, ils ne bougent pas : ils s'estompent sous les boutons.
+    private let textes = VueRetournee()
     private let titre: NSTextField
     private let detail: NSTextField
     /// Sans en-tête de groupe, l'app est nommée sous le titre, avec sa petite icône.
@@ -426,7 +432,9 @@ final class LigneFenetre: VueCible {
         self.deuxLignes = deuxLignes
         titre = texte(fenetre.libelle, taille: 14, graisse: .medium)
         let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : active ? "active" : fenetre.lieu
-        let mot = seule ? fenetre.app + (etat.map { ", " + $0 } ?? "") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
+        // Le lieu d'abord : au survol, la fin du texte passe sous les boutons.
+        let ailleurs = etat != nil && etat == fenetre.lieu
+        let mot = seule ? (ailleurs ? [etat, fenetre.app] : [fenetre.app, etat]).compactMap { $0 }.joined(separator: ", ") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
         detail = texte(mot, taille: 12, couleur: Theme.encreDouce)
         petiteIcone = seule ? NSImageView() : nil
         petiteIcone?.image = icone
@@ -442,8 +450,10 @@ final class LigneFenetre: VueCible {
             titre.lineBreakMode = .byWordWrapping
             titre.cell?.wraps = true
         }
-        for vue in [titre, detail, numero] as [NSView] { addSubview(vue) }
-        if let petiteIcone { addSubview(petiteIcone) }
+        textes.wantsLayer = true
+        for vue in [titre, detail] { textes.addSubview(vue) }
+        if let petiteIcone { textes.addSubview(petiteIcone) }
+        for vue in [textes, numero] as [NSView] { addSubview(vue) }
         if avecApercu { addSubview(vignette) }
     }
 
@@ -454,6 +464,7 @@ final class LigneFenetre: VueCible {
         vignette.rayon = 6
         vignette.cadre = NSRect(x: 8, y: 8, width: (h * 1.55).rounded(), height: h)
         numero.frame = NSRect(x: bounds.width - 30, y: (bounds.height - 17) / 2, width: 18, height: 17)
+        disposerTextes()
         marquer(chaude: false, aConfirmer: false)
     }
 
@@ -466,17 +477,39 @@ final class LigneFenetre: VueCible {
         boutons.forEach { $0.isHidden = !chaude || aConfirmer }
         confirmation.forEach { $0.isHidden = !chaude || !aConfirmer }
 
+        estomper(jusqua: !chaude ? nil : bounds.width - (aConfirmer ? 156 : 126))
+    }
+
+    /// Les textes disparaissent avant `x`, là où commencent les boutons.
+    private func estomper(jusqua x: CGFloat?) {
+        guard let couche = textes.layer, let x, textes.frame.width > 0 else {
+            textes.layer?.mask = nil
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let masque = CAGradientLayer()
+        masque.frame = couche.bounds
+        masque.colors = [NSColor.black.cgColor, NSColor.clear.cgColor]
+        let fin = min(max((x - 6 - textes.frame.minX) / textes.frame.width, 0.05), 1)
+        masque.startPoint = CGPoint(x: max(fin - 26 / textes.frame.width, 0), y: 0.5)
+        masque.endPoint = CGPoint(x: fin, y: 0.5)
+        couche.mask = masque
+        CATransaction.commit()
+    }
+
+    private func disposerTextes() {
         let gauche: CGFloat = avecApercu ? vignette.cadre.maxX + 14 : 10
-        let reserve: CGFloat = !chaude ? 42 : aConfirmer ? 168 : 138
-        let largeur = max(bounds.width - gauche - reserve, 20)
+        let largeur = max(bounds.width - gauche - 42, 20)
+        textes.frame = NSRect(x: gauche, y: 0, width: largeur, height: bounds.height)
         let voulue = deuxLignes ? titre.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: largeur, height: 1000)).height ?? 18 : 18
         let hauteurTitre = min(max(ceil(voulue), 18), 36)
         let hauteurDetail: CGFloat = detail.stringValue.isEmpty ? 0 : 17
         let y = ((bounds.height - hauteurTitre - hauteurDetail) / 2).rounded()
-        titre.frame = NSRect(x: gauche, y: y, width: largeur, height: hauteurTitre)
+        titre.frame = NSRect(x: 0, y: y, width: largeur, height: hauteurTitre)
         let retrait: CGFloat = petiteIcone == nil ? 0 : 22
-        petiteIcone?.frame = NSRect(x: gauche, y: y + hauteurTitre, width: 17, height: 17)
-        detail.frame = NSRect(x: gauche + retrait, y: y + hauteurTitre + 1, width: max(largeur - retrait, 10), height: 16)
+        petiteIcone?.frame = NSRect(x: 0, y: y + hauteurTitre, width: 17, height: 17)
+        detail.frame = NSRect(x: retrait, y: y + hauteurTitre + 1, width: max(largeur - retrait, 10), height: 16)
     }
 
     private func creerBoutons() {

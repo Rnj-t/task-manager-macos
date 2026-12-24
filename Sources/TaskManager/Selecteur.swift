@@ -37,7 +37,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
         let modificateurs = ActionClavier.selecteur.combinaison.modificateurs
         // Touche relâchée avant l'affichage : on va droit à la fenêtre précédente.
         if maintenu, !Self.enfonces(modificateurs, NSEvent.modifierFlags) {
-            if let i = Selection.initiale(nombre: toutes.count, auClavier: true) { service.basculer(vers: toutes[i]) }
+            if let i = Selection.initiale(nombre: toutes.count, auClavier: true) { aller(toutes[i]) }
             return
         }
         choix = Selection.initiale(nombre: toutes.count, auClavier: true) ?? 0
@@ -122,7 +122,12 @@ final class Selecteur: NSObject, NSWindowDelegate {
     private func valider() {
         let f = montrees.indices.contains(choix) ? montrees[choix] : nil
         fermer()
-        if let f { service.basculer(vers: f) }
+        if let f { aller(f) }
+    }
+
+    private func aller(_ f: Fenetre) {
+        service.basculer(vers: f)
+        Curseur.rejoindre(f)
     }
 
     private func surChoix(_ action: (Fenetre) -> Void) {

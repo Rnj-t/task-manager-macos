@@ -62,9 +62,9 @@ final class Apercus {
             f.owningApplication?.processID == moi || (f.windowLayer == 0 && f.owningApplication?.bundleIdentifier != "com.apple.dock")
         }
         let reglages = SCStreamConfiguration()
-        // Une demi-résolution suffit : ce fond reste derrière l'aperçu et prend quatre fois moins de mémoire.
-        reglages.width = Int(ecran.frame.width)
-        reglages.height = Int(ecran.frame.height)
+        // Pleine résolution : le Dock reste net. L'image est oubliée dès que l'aperçu disparaît.
+        reglages.width = Int(ecran.frame.width * ecran.backingScaleFactor)
+        reglages.height = Int(ecran.frame.height * ecran.backingScaleFactor)
         reglages.showsCursor = false
         let filtre = SCContentFilter(display: affichage, excludingWindows: cachees)
         guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: filtre, configuration: reglages) else { return nil }

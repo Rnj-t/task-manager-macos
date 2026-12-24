@@ -256,6 +256,52 @@ private func moniteur(_ nom: String, _ x: Double, _ y: Double = 0, dock: Bord? =
     #expect(PlaceApercu.ramener(-50, taille: 600, ecran: 1440) == -50)
 }
 
+@Test func reductionDUnAutreEcran() {
+    let zone = Cadre(x: 452, y: 16, largeur: 1400, hauteur: 1000)
+    // Entière, plus petite, contre le panneau, à sa hauteur.
+    let c = PlaceApercu.ailleurs(largeur: 800, hauteur: 600, zone: zone, panneau: .gauche, milieu: 500, dessous: 46)
+    #expect(c == Cadre(x: 452, y: 290, largeur: 560, hauteur: 420))
+    // Une grande fenêtre garde ses proportions et laisse la place du nom.
+    let g = PlaceApercu.ailleurs(largeur: 3440, hauteur: 1440, zone: zone, panneau: .droite, milieu: 0, dessous: 46)
+    #expect(g.largeur == 840 && abs(g.largeur / g.hauteur - 3440.0 / 1440) < 0.01)
+    #expect(g.x + g.largeur == 1852 && g.y == 62)
+}
+
+@Test func ecranPrincipalDUneFenetre() {
+    let ecrans = [Cadre(x: 0, y: 0, largeur: 1000, hauteur: 800), Cadre(x: 1000, y: 0, largeur: 1000, hauteur: 800)]
+    #expect(ChoixEcran.principal(de: Cadre(x: 700, y: 0, largeur: 500, hauteur: 400), parmi: ecrans) == 0)
+    #expect(ChoixEcran.principal(de: Cadre(x: 900, y: 0, largeur: 500, hauteur: 400), parmi: ecrans) == 1)
+    #expect(ChoixEcran.principal(de: Cadre(x: -900, y: 0, largeur: 500, hauteur: 400), parmi: ecrans) == nil)
+}
+
+@Test func pointeurVersLaFenetre() {
+    let ecrans = [Cadre(x: 0, y: 0, largeur: 1000, hauteur: 800), Cadre(x: 1000, y: 0, largeur: 1000, hauteur: 800)]
+    let ici = Cadre(x: 500, y: 100, largeur: 400, hauteur: 200), ailleurs = Cadre(x: 1200, y: 100, largeur: 400, hauteur: 200)
+    func but(_ s: SuiviCurseur, _ f: Cadre, x: Double = 10, y: Double = 10) -> [Double]? {
+        s.destination(x: x, y: y, fenetre: f, ecrans: ecrans).map { [$0.x, $0.y] }
+    }
+    #expect(but(.jamais, ailleurs) == nil)
+    #expect(but(.autreEcran, ici) == nil)
+    #expect(but(.autreEcran, ailleurs) == [1400, 200])
+    #expect(but(.toujours, ici) == [700, 200])
+    // Déjà dessus : il ne bouge pas.
+    #expect(but(.toujours, ici, x: 510, y: 110) == nil)
+    // Une fenêtre qui dépasse : le centre de la partie visible.
+    #expect(but(.autreEcran, Cadre(x: 1800, y: 100, largeur: 400, hauteur: 200)) == [1900, 200])
+}
+
+@Test func trajetCalculeDAvance() {
+    let t = Trajet(de: 14, a: 432, .ouverture)
+    #expect(t.valeurs.first == 14 && t.valeurs.last == 432)
+    #expect(t.duree > 0.3 && t.duree < 1.2)
+    // Interrompu en route, le suivant repart de la même place et à la même vitesse.
+    let e = t.etat(a: 0.1)
+    #expect(e.valeur > 14 && e.valeur < 432 && e.vitesse > 0)
+    let retour = Trajet(de: e.valeur, a: 14, vitesse: e.vitesse, .repli)
+    #expect(retour.valeurs[1] > retour.valeurs[0] && retour.valeurs.last == 14)
+    #expect(t.etat(a: 60).valeur == 432)
+}
+
 @Test func tailleDeLAffichage() {
     #expect(Taille.proche(0) == 100 && Taille.proche(150) == 150 && Taille.proche(190) == 200)
     #expect(Taille.limiter(1.5, largeur: 780, hauteur: 540, dans: (3000, 1600)) == 1.5)

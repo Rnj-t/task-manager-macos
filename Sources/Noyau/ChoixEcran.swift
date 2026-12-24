@@ -14,6 +14,15 @@ public struct Moniteur: Equatable, Sendable {
 
 /// Décide sur quel écran et de quel côté ranger le panneau.
 public enum ChoixEcran {
+    /// L'écran qui montre la plus grande part d'une fenêtre. Aucun si elle est hors de tous.
+    public static func principal(de fenetre: Cadre, parmi ecrans: [Cadre]) -> Int? {
+        let parts = ecrans.map { e in
+            let c = fenetre.commun(avec: e)
+            return c.largeur * c.hauteur
+        }
+        return parts.indices.filter { parts[$0] > 0 }.max { parts[$0] < parts[$1] }
+    }
+
     public struct Place: Equatable, Sendable {
         public var indice: Int
         public var bord: Bord

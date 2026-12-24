@@ -67,7 +67,8 @@ public enum Disposition {
     public static let bord = 18.0
     public static let recherche = 42.0
     public static let entete = bord + recherche + 20
-    public static let bureaux = 44.0
+    /// Choix du bureau, et le même espace dessous qu'après la recherche.
+    public static let bureaux = 54.0
     public static let enteteCarte = 26.0
     public static let listeVide = 42.0
 

@@ -16,4 +16,14 @@ public enum PlaceApercu {
         case .droite: return x + min(0, max(marge - x, limite - x - largeur))
         }
     }
+
+    /// Une fenêtre d'un autre écran : entière, réduite, à côté du panneau. `zone` est la place libre, comptée depuis le bas,
+    /// `milieu` la hauteur du centre du panneau, `dessous` la place du nom de l'écran sous l'image.
+    public static func ailleurs(largeur: Double, hauteur: Double, zone: Cadre, panneau: Bord, milieu: Double, dessous: Double) -> Cadre {
+        // Jamais à sa taille réelle : on la croirait posée sur cet écran.
+        let k = min(0.7, zone.largeur * 0.6 / largeur, min(zone.hauteur * 0.6, zone.hauteur - dessous) / hauteur)
+        let l = (largeur * k).rounded(), h = (hauteur * k).rounded()
+        let bas = max(zone.y + dessous, min(milieu - h / 2, zone.y + zone.hauteur - h))
+        return Cadre(x: panneau == .gauche ? zone.x : zone.x + zone.largeur - l, y: bas.rounded(), largeur: l, hauteur: h)
+    }
 }

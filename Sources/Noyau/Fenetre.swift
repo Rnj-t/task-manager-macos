@@ -10,6 +10,15 @@ public struct Cadre: Equatable, Sendable {
         self.hauteur = hauteur
     }
 
+    /// Partie commune avec un autre cadre. Vide, elle a une taille nulle.
+    public func commun(avec autre: Cadre) -> Cadre {
+        let gauche = max(x, autre.x), haut = max(y, autre.y)
+        return Cadre(x: gauche, y: haut, largeur: max(min(x + largeur, autre.x + autre.largeur) - gauche, 0),
+                     hauteur: max(min(y + hauteur, autre.y + autre.hauteur) - haut, 0))
+    }
+
+    public func contient(x px: Double, y py: Double) -> Bool { px >= x && px < x + largeur && py >= y && py < y + hauteur }
+
     func proche(de autre: Cadre, tolerance: Double = 2) -> Bool {
         abs(x - autre.x) <= tolerance && abs(y - autre.y) <= tolerance
             && abs(largeur - autre.largeur) <= tolerance && abs(hauteur - autre.hauteur) <= tolerance
@@ -26,6 +35,8 @@ public struct Fenetre: Equatable, Sendable {
     public var reduite: Bool
     /// Bureau ou écran où se trouve la fenêtre. Absent si elle est sous les yeux.
     public var lieu: String?
+    /// Elle est sur un bureau qui n'est pas affiché en ce moment.
+    public var autreBureau = false
 
     public init(identifiant: UInt32?, pid: Int32, app: String, titre: String?, cadre: Cadre, reduite: Bool = false,
                 lieu: String? = nil) {

@@ -39,6 +39,8 @@ class Flottante: NSPanel {
         set { ombre?.alphaValue = newValue }
     }
 
+    var coucheOmbre: CALayer? { ombre?.layer }
+
     /// Agrandissement du contenu. La taille de la fenêtre se règle à part, avec `cadreVerre`.
     var echelle: CGFloat {
         get { verre?.echelle ?? 1 }
@@ -100,7 +102,7 @@ class Flottante: NSPanel {
     private var cadreLimite: NSRect?
 
     /// Bande horizontale que la fenêtre ne quitte pas : le verre glisse alors dedans et disparaît à sa limite.
-    /// Sert contre un autre écran, sur lequel le panneau déborderait.
+    /// Le panneau ne déborde ainsi pas sur l'écran voisin, et sa fenêtre reste immobile pendant qu'il glisse.
     var limite: ClosedRange<CGFloat>? {
         didSet {
             guard limite != oldValue else { return }

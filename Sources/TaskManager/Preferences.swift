@@ -24,6 +24,7 @@ final class Preferences {
         magasin.register(defaults: [
             "cote": Bord.gauche.rawValue, "poussee": 1, "reglette": Reglette.bord.rawValue, "confirmer": true,
             "sobre": false, "taille": 100, "teinteAuto": true, "force": 60, "couleur": "", "majAuto": true,
+            "curseur": SuiviCurseur.autreEcran.rawValue,
         ])
     }
 
@@ -64,6 +65,11 @@ final class Preferences {
     var confirmerFermeture: Bool {
         get { magasin.bool(forKey: "confirmer") }
         set { ecrire(newValue, "confirmer") }
+    }
+
+    var suiviCurseur: SuiviCurseur {
+        get { SuiviCurseur(rawValue: magasin.string(forKey: "curseur") ?? "") ?? .autreEcran }
+        set { ecrire(newValue.rawValue, "curseur") }
     }
 
     var majAuto: Bool {

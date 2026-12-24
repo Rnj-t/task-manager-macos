@@ -7,7 +7,13 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     private let prefs = Preferences.partagees
     private let apercus = Apercus()
     private let apercuBureau = ApercuBureau()
-    private let glissement = Glissement()
+    private let glissement = GlissementSysteme()
+    /// Partie du panneau qui dépasse du bord, à l'arrivée si un mouvement est en cours.
+    private var pose: CGFloat = 0
+    /// La fenêtre a toute la place du panneau ouvert. Au repos, elle se limite au bord.
+    private var ample = false
+    /// Moment où la liste a été préparée, à l'approche du pointeur.
+    private var prete: Date?
     private let capteur = CapteurBord()
     private let contenu = ContenuPanneau(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
     private let fenetre = Flottante()
@@ -78,6 +84,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         super.init()
         contenu.actions = self
         verre = fenetre.vitrer(contenu, rayon: 36, profond: true)
+        fenetre.contentView?.wantsLayer = true
         fenetre.delegate = self
         fenetre.becomesKeyOnlyIfNeeded = true
         fenetre.surTouche = { [weak self] in self?.touche($0) ?? false }
@@ -140,6 +147,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         contreUnEcran = !place.exterieur
         self.ecran = ecran
         glissement.arreter()
+        ample = false
         let hauteur = hauteurVoulue(ecran)
         let plein = pleinEcran(ecran)
         capteur.installer(.init(
@@ -283,7 +291,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         if !prefs.reglette.auSurvol, ecran == self.ecran { gonfler() }
         guard prefs.reglette.auSurvol || contreUnEcran else { return }
         minuterieOuverture?.invalidate()
-        if prefs.reglette == .bord, ecran == self.ecran, !pleinEcran(ecran) { glisser(vers: Self.approche * k, .approche) }
+        if prefs.reglette == .bord, ecran == self.ecran, !pleinEcran(ecran) {
+            glisser(vers: Self.approche * k, .approche)
+            // La liste se prépare pendant ce premier mouvement : l'ouverture n'aura plus qu'à glisser.
+            preparer()
+        }
         // Plus long contre un autre écran, pour laisser passer le pointeur.
         minuterieOuverture = Timer.scheduledTimer(withTimeInterval: contreUnEcran ? 0.25 : 0.11, repeats: false) { [weak self] _ in
             self?.ouvrir(auClavier: false, sur: ecran)
@@ -293,7 +305,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     private func eloigner() {
         minuterieOuverture?.invalidate()
         guard !estOuvert, let ecran, prefs.reglette == .bord, !pleinEcran(ecran) else { return }
-        glisser(vers: depassement, ReglageRessort(0.25, 0))
+        glisser(vers: depassement, ReglageRessort(0.25, 0)) { [weak self] in
+            guard let self else { return }
+            self.ample = false
+            self.placer(visible: self.depassement, ecran)
+        }
     }
 
     @objc private func bureauChange() {
@@ -351,29 +367,53 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     /// `visible` : nombre de points du panneau qui dépassent du bord. Au-delà de sa largeur, il s'en écarte.
     private func placer(visible: CGFloat, hauteur: CGFloat? = nil, _ ecran: NSScreen) {
         let h = hauteur ?? fenetre.cadreVerre.height
+        pose = visible
         let x = cote == .gauche ? ecran.frame.minX + visible - largeur : ecran.frame.maxX - visible
-        if contreUnEcran {
-            let large = largeur + Self.ecart + Flottante.marge
-            fenetre.limite = cote == .gauche ? ecran.frame.minX...(ecran.frame.minX + large) : (ecran.frame.maxX - large)...ecran.frame.maxX
-        } else {
-            fenetre.limite = nil
-        }
+        let large = (ample ? largeur + Self.ecart : max(visible, depassement)) + Flottante.marge
+        fenetre.limite = cote == .gauche ? ecran.frame.minX...(ecran.frame.minX + large) : (ecran.frame.maxX - large)...ecran.frame.maxX
         fenetre.cadreVerre = NSRect(x: x, y: (Ecrans.zonePanneau(ecran).midY + max(hauteurPleine, h) / 2).rounded() - h, width: largeur, height: h)
-        // Le contenu et l'ombre profonde se montrent à mesure que le panneau sort.
-        let part = (visible - depassement) / (largeur + Self.ecart - depassement)
-        contenu.alphaValue = min(max((part - 0.25) / 0.5, 0), 1)
-        fenetre.profondeur = min(max(part / 0.6, 0), 1)
+        contenu.alphaValue = presence(visible)
+        fenetre.profondeur = relief(visible)
     }
 
-    private func visibleActuel(_ ecran: NSScreen) -> CGFloat {
-        let c = fenetre.cadreVerre
-        return cote == .gauche ? c.maxX - ecran.frame.minX : ecran.frame.maxX - c.minX
+    /// Le contenu et l'ombre profonde se montrent à mesure que le panneau sort.
+    private func sortie(_ visible: CGFloat) -> CGFloat { (visible - depassement) / (largeur + Self.ecart - depassement) }
+    private func presence(_ visible: CGFloat) -> CGFloat { min(max((sortie(visible) - 0.25) / 0.5, 0), 1) }
+    private func relief(_ visible: CGFloat) -> CGFloat { min(max(sortie(visible) / 0.6, 0), 1) }
+
+    /// Tout ce qui est en attente est dessiné et envoyé à l'écran.
+    private func montrerMaintenant() {
+        fenetre.layoutIfNeeded()
+        fenetre.displayIfNeeded()
+        CATransaction.flush()
     }
 
     private func glisser(vers visible: CGFloat, _ reglage: ReglageRessort, fin: @escaping () -> Void = {}) {
         guard let ecran else { return }
-        glissement.lancer(de: visibleActuel(ecran), a: visible, reglage: prefs.sansMouvement ? nil : reglage, elan: true, ecran: ecran,
-                          appliquer: { [weak self] in self?.placer(visible: $0, ecran) }, fin: fin)
+        let avant = glissement.etat?.valeur ?? Double(pose)
+        guard !prefs.sansMouvement, fenetre.isVisible, abs(CGFloat(avant) - visible) > 0.5 else {
+            glissement.arreter()
+            ample = true
+            placer(visible: visible, ecran)
+            return fin()
+        }
+        if !ample {
+            ample = true
+            placer(visible: pose, ecran)
+        }
+        montrerMaintenant()
+        // Relue après ce travail : un mouvement en cours a continué entre-temps.
+        let depart = glissement.etat ?? (valeur: Double(pose), vitesse: 0)
+        // Les vues vont à l'arrivée, puis leur affichage part de la position actuelle.
+        placer(visible: visible, ecran)
+        fenetre.layoutIfNeeded()
+        fenetre.displayIfNeeded()
+        let sens: CGFloat = cote == .gauche ? 1 : -1
+        glissement.lancer(Trajet(de: depart.valeur, a: Double(visible), vitesse: depart.vitesse, reglage), [
+            .init(couche: fenetre.contentView?.layer, cle: "transform.translation.x") { ($0 - visible) * sens },
+            .init(couche: contenu.layer, cle: "opacity") { [unowned self] in self.presence($0) },
+            .init(couche: fenetre.coucheOmbre, cle: "opacity") { [unowned self] in self.relief($0) },
+        ], fin: fin)
     }
 
     // MARK: Ouvrir et fermer
@@ -386,21 +426,18 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         fenetreTrait.orderOut(nil)
         oublierApproche()
         surOuverture()
-        actualiserListe()
+        let nouvelEcran = cible != ecran || !fenetre.isVisible
+        if nouvelEcran {
+            glissement.arreter()
+            // Avant de lire les fenêtres : leur écran est noté par rapport à celui-ci.
+            ecran = cible
+        }
+        if nouvelEcran || prete.map({ Date().timeIntervalSince($0) > 0.6 }) ?? true { preparer(auRepos: nouvelEcran) }
+        prete = nil
         estOuvert = true
         veiller()
         ouvertAuClavier = auClavier
         dehorsDepuis = nil
-        etat.saisie = ""
-        etat.iciSeulement = false
-        contenu.champ.stringValue = ""
-        contenu.oublierAutorisations()
-        if cible != ecran || !fenetre.isVisible {
-            ecran = cible
-            glissement.arreter()
-            placer(visible: visibleAuRepos(cible), hauteur: hauteurVoulue(cible), cible)
-        }
-        afficher()
         contenu.entrer(sens: cote == .gauche ? -1 : 1)
         verre?.discret = false
         fenetre.ignoresMouseEvents = false
@@ -420,6 +457,23 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
             guard let self, let f = self.etat.fenetres.first(where: { $0.identifiant == identifiant }) else { return }
             self.contenu.poser(self.apercus.image(de: f), sur: identifiant)
         }
+    }
+
+    /// Relit les fenêtres et construit la liste, avant que le panneau sorte.
+    private func preparer(auRepos: Bool = false) {
+        actualiserListe()
+        etat.saisie = ""
+        etat.iciSeulement = false
+        etat.chaude = nil
+        contenu.champ.stringValue = ""
+        contenu.oublierAutorisations()
+        if auRepos, let ecran {
+            ample = false
+            placer(visible: visibleAuRepos(ecran), hauteur: hauteurVoulue(ecran), ecran)
+        }
+        afficher()
+        if fenetre.isVisible { montrerMaintenant() }
+        prete = Date()
     }
 
     func fermer(anime: Bool = true) {
@@ -483,6 +537,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     // MARK: Contenu
 
     private func actualiserListe() {
+        prete = nil
         let visibles = service.fenetresVisibles().map(situer) + service.fenetresAilleurs()
         let reduites = etat.fenetres.filter(\.reduite)
         numeros.mettreAJour(visibles: visibles.compactMap(\.identifiant), existantes: service.identifiantsExistants())
@@ -498,8 +553,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     /// Précise l'écran d'une fenêtre visible ailleurs que sur celui du panneau.
     private func situer(_ f: Fenetre) -> Fenetre {
         guard NSScreen.screens.count > 1, let ici = ecran ?? ecranDeRepos else { return f }
-        let centre = NSPoint(x: f.cadre.rectAppKit.midX, y: f.cadre.rectAppKit.midY)
-        guard let autre = NSScreen.screens.first(where: { $0.frame.contains(centre) }), autre != ici else { return f }
+        guard let autre = Ecrans.principal(de: f), autre != ici else { return f }
         var f = f
         f.lieu = NSScreen.screens.count > 2 ? autre.localizedName : autre == NSScreen.screens.first ? "Écran principal" : "Écran externe"
         return f
@@ -531,9 +585,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     private func afficher() {
         guard let ecran else { return }
-        let visible = visibleActuel(ecran)
         let hauteur = hauteurVoulue(ecran)
-        if abs(hauteur - fenetre.cadreVerre.height) > 0.5 { placer(visible: visible, hauteur: hauteur, ecran) }
+        if abs(hauteur - fenetre.cadreVerre.height) > 0.5 { placer(visible: pose, hauteur: hauteur, ecran) }
         contenu.setFrameSize(NSSize(width: largeur, height: hauteur) * (1 / k))
         contenu.montrer(etat, mesures, numeros: numeros, apercus: apercus)
     }
@@ -560,6 +613,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     func aller(_ fenetre: Fenetre) {
         fermer()
         service.basculer(vers: fenetre)
+        Curseur.rejoindre(fenetre)
         // Sans autorisation, l'app passe devant mais pas forcément la bonne fenêtre.
         if !service.peutAgir(sur: fenetre), etat.fenetres.filter({ $0.pid == fenetre.pid }).count > 1 { proposerAutorisation(fenetre) }
     }
@@ -676,9 +730,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     }
 
     private func zoneUtile(_ f: Fenetre) -> (NSScreen, Cadre)? {
-        let r = f.cadre.rectAppKit
-        let surface: (NSScreen) -> CGFloat = { let i = $0.frame.intersection(r); return i.isEmpty ? 0 : i.width * i.height }
-        guard let e = NSScreen.screens.max(by: { surface($0) < surface($1) }) else { return nil }
+        guard let e = Ecrans.principal(de: f) ?? NSScreen.screens.first else { return nil }
         return (e, Cadre(appKit: e.visibleFrame))
     }
 
@@ -736,6 +788,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     // MARK: Vérifications automatiques
 
     var cadreVisible: NSRect { fenetre.cadreVerre }
+    var cadreApercu: NSRect? { apercuBureau.cadre }
+    var cadreContour: NSRect? { apercuBureau.cadreContour }
     var enMouvement: Bool { glissement.enCours }
     var cadreFenetre: NSRect { fenetre.frame }
     var cadreReglette: NSRect { fenetreTrait.isVisible ? fenetreTrait.frame : fenetreReglette.cadreVerre }
@@ -750,6 +804,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     }
     var choisie: String? { etat.chaude }
     var saisie: String { etat.saisie }
+    /// La sélection affichée recouvre-t-elle l'élément choisi ?
+    var selectionEnPlace: Bool {
+        guard !contenu.selectionEnMouvement, let c = etat.chaude.flatMap(contenu.cadre(de:)) else { return false }
+        return contenu.selection.insetBy(dx: -1, dy: -1).contains(c)
+    }
     var recentesVisibles: Bool { contenu.cibles.contains { $0.cle.hasPrefix("r:") } }
     func cleDuTitre(_ debut: String) -> String? {
         contenu.cibles.first { !$0.cle.hasPrefix("r:") && $0.fenetre.libelle.hasPrefix(debut) }?.cle
@@ -758,6 +817,9 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     var premiereLigne: (cle: String, cadre: NSRect)? {
         guard let cle = contenu.cibles.first(where: { !$0.cle.hasPrefix("r:") })?.cle, let ligne = contenu.cadre(de: cle) else { return nil }
         return (cle, fenetre.convertToScreen(contenu.convert(ligne, to: nil)))
+    }
+    func allerPourEssai(_ cle: String) {
+        if let f = contenu.cibles.first(where: { $0.cle == cle })?.fenetre { aller(f) }
     }
     func approcherPourEssai() { if let ecran { approcher(ecran) } }
 }

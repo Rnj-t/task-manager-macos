@@ -31,6 +31,7 @@ final class ServiceFenetres {
                   let espace = Bureaux.espace(de: id), !plan.actifs.contains(espace), let nom = plan.noms[espace] else { return nil }
             var f = f
             f.lieu = nom
+            f.autreBureau = true
             return f
         }
     }

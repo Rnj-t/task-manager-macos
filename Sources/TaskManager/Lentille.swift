@@ -3,37 +3,40 @@ import Noyau
 import QuartzCore
 
 /// La sélection : une surface bleu pâle qui glisse à plat d'un élément à l'autre, puis se soulève en arrivant.
+/// Ce sont des couches et non des dessins : elles changent de taille à chaque image sans rien redessiner ni étirer.
 final class Lentille: VueRetournee {
-    private static let marge: CGFloat = 26
-    private let ombre = Portee()
-    private let corps = Surface()
+    private let corps = CAGradientLayer()
+    private let ombres = [CALayer(), CALayer()]
     private let cadence = Cadence()
     private var x = Ressort(0), y = Ressort(0), largeur = Ressort(0), hauteur = Ressort(0), presence = Ressort(0)
     private var but: NSRect?
+    private var rayon: CGFloat = 12
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        for vue in [ombre, corps] {
-            // Pendant le mouvement, l'image est étirée au lieu d'être redessinée.
-            vue.wantsLayer = true
-            vue.layerContentsRedrawPolicy = .onSetNeedsDisplay
-            vue.layerContentsPlacement = .scaleAxesIndependently
-            addSubview(vue)
+        wantsLayer = true
+        for couche in ombres + [corps] { layer?.addSublayer(couche) }
+        for ombre in ombres {
+            ombre.shadowOpacity = 1
+            // Le décalage est dans la forme : son sens ne dépend pas des couches parentes.
+            ombre.shadowOffset = .zero
         }
-        peindre()
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        peindre()
+    }
+
     /// `cadre` est exprimé dans la vue parente, que la lentille recouvre. Sans cadre, elle s'efface.
     func viser(_ cadre: NSRect?, rayon: CGFloat) {
-        if corps.rayon != rayon {
-            corps.rayon = rayon
-            ombre.rayon = rayon
-        }
-        guard cadre != but else { return }
+        if cadre != nil { self.rayon = rayon }
+        // La liste vient peut-être d'être refaite, ou la teinte de changer.
+        guard cadre != but else { return peindre() }
         let apparait = but == nil
         but = cadre
         if let cadre {
@@ -46,12 +49,7 @@ final class Lentille: VueRetournee {
             }
         }
         presence.cible = cadre == nil ? 0 : 1
-        if apparait {
-            // Le premier dessin se fait à la bonne taille.
-            peindre()
-            ombre.needsDisplay = true
-            corps.needsDisplay = true
-        }
+        peindre()
         guard !Preferences.partagees.sansMouvement, let ecran = window?.screen ?? NSScreen.main else {
             cadence.arreter()
             return finir()
@@ -80,47 +78,54 @@ final class Lentille: VueRetournee {
         hauteur.poser(hauteur.cible)
         presence.poser(presence.cible)
         peindre()
-        // À l'arrêt, un dessin à la taille exacte.
-        ombre.needsDisplay = true
-        corps.needsDisplay = true
     }
 
     private func peindre() {
+        guard let couche = layer, bounds.width > 0 else { return }
         let visible = CGFloat(min(max(presence.valeur, 0), 1))
         let leve = visible * (1 - CGFloat(min(1, hypot(x.vitesse, y.vitesse) / 700)))
         let retrait = 0.0175 * (1 - leve)
-        let cadre = NSRect(x: x.valeur, y: y.valeur, width: max(largeur.valeur, 1), height: max(hauteur.valeur, 1))
-        corps.frame = cadre.insetBy(dx: cadre.width * retrait, dy: cadre.height * retrait)
-        ombre.frame = corps.frame.insetBy(dx: -Self.marge, dy: -Self.marge)
-        corps.alphaValue = visible
-        ombre.alphaValue = visible * (0.15 + 0.85 * leve)
-    }
-
-    private final class Surface: VueRetournee {
-        var rayon: CGFloat = 12 { didSet { needsDisplay = true } }
-
-        override func draw(_ dirtyRect: NSRect) {
-            let sombre = effectiveAppearance.estSombre, teintes = Theme.selection(sombre: sombre)
-            NSGradient(starting: teintes.haut, ending: teintes.bas)?
-                .draw(in: NSBezierPath(roundedRect: bounds, xRadius: rayon, yRadius: rayon), angle: 90)
-            (sombre ? NSColor(white: 1, alpha: 0.16) : Theme.accent.withAlphaComponent(0.12)).setStroke()
-            let filet = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25), xRadius: rayon, yRadius: rayon)
-            filet.lineWidth = 0.5
-            filet.stroke()
+        var cadre = NSRect(x: x.valeur, y: y.valeur, width: max(largeur.valeur, 1), height: max(hauteur.valeur, 1))
+        cadre = cadre.insetBy(dx: cadre.width * retrait, dy: cadre.height * retrait)
+        // Agrandie, la couche compte en points de l'écran alors que la vue garde les mesures du design.
+        let k = couche.bounds.width / bounds.width
+        let versLeBas = couche.contentsAreFlipped()
+        func place(_ r: NSRect) -> CGRect {
+            CGRect(x: r.minX * k, y: (versLeBas ? r.minY : bounds.height - r.maxY) * k, width: r.width * k, height: r.height * k)
         }
-    }
-
-    private final class Portee: VueRetournee {
-        var rayon: CGFloat = 12 { didSet { needsDisplay = true } }
-
-        override func draw(_ dirtyRect: NSRect) {
-            let sombre = effectiveAppearance.estSombre
-            Ombre.dessiner([
-                Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.12, 0.25)),
-                Ombre(bas: 8, flou: 18, retrait: 8, couleur: Ombre.teinte(sombre, 0.4, 0.6)),
-            ], autour: bounds.insetBy(dx: Lentille.marge, dy: Lentille.marge), rayon: rayon, dans: self)
+        let sombre = effectiveAppearance.estSombre, teintes = Theme.selection(sombre: sombre)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        corps.frame = place(cadre)
+        corps.cornerRadius = min(rayon, cadre.height / 2) * k
+        corps.colors = [teintes.haut.cgColor, teintes.bas.cgColor]
+        corps.startPoint = CGPoint(x: 0.5, y: versLeBas ? 0 : 1)
+        corps.endPoint = CGPoint(x: 0.5, y: versLeBas ? 1 : 0)
+        corps.borderWidth = 0.5 * k
+        corps.borderColor = (sombre ? NSColor(white: 1, alpha: 0.16) : Theme.accent.withAlphaComponent(0.12)).cgColor
+        corps.opacity = Float(visible)
+        let portees = [
+            Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.12, 0.25)),
+            Ombre(bas: 8, flou: 18, retrait: 8, couleur: Ombre.teinte(sombre, 0.4, 0.6)),
+        ]
+        for (ombre, o) in zip(ombres, portees) {
+            let forme = place(cadre.insetBy(dx: min(o.retrait, cadre.width / 2), dy: min(o.retrait, cadre.height / 2)).offsetBy(dx: 0, dy: o.bas))
+            let r = min(max(rayon - o.retrait, 1) * k, forme.width / 2, forme.height / 2)
+            ombre.shadowPath = CGPath(roundedRect: forme, cornerWidth: r, cornerHeight: r, transform: nil)
+            ombre.shadowRadius = o.flou * k / 2
+            ombre.shadowColor = o.couleur.cgColor
+            ombre.opacity = Float(visible * (0.15 + 0.85 * leve))
         }
+        CATransaction.commit()
     }
+
+    /// Place affichée, dans la vue parente. Pour les vérifications automatiques.
+    var cadreAffiche: NSRect {
+        guard let couche = layer, couche.bounds.width > 0 else { return .zero }
+        let k = bounds.width / couche.bounds.width, c = corps.frame
+        return NSRect(x: c.minX * k, y: couche.contentsAreFlipped() ? c.minY * k : bounds.height - c.maxY * k, width: c.width * k, height: c.height * k)
+    }
+    var enMouvement: Bool { cadence.enCours }
 }
 
 /// Image d'une fenêtre, cadrée comme une photo : elle remplit la vignette, le haut reste visible.

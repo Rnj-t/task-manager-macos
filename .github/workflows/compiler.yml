@@ -46,6 +46,14 @@ jobs:
       - name: Essayer la mise à jour
         if: ${{ !cancelled() }}
         run: Outils/essayer-mise-a-jour.sh
+      # Sur une pull request, les captures se téléchargent depuis la page de l'essai.
+      - name: Joindre les captures
+        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: dist/captures/*.jpg
+          retention-days: 7
       # Publiées même après un échec, pour voir ce qui ne va pas.
       - name: Publier les captures
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}

@@ -157,6 +157,8 @@ private final class ContenuReglages: VueRetournee {
     private var mot = ""
     private var droits: [Bool] = []
     private var y: CGFloat = 0
+    /// La page Général a plus de lignes que les autres.
+    private var hauteurLigne: CGFloat { rubrique == .general ? 51 : 58 }
     private let prefs = Preferences.partagees
 
     private static let gauche: CGFloat = 208
@@ -231,8 +233,8 @@ private final class ContenuReglages: VueRetournee {
         }
     }
 
-    private func ligne(_ titre: String, _ note: String = "", h: CGFloat = 58, icone: NSImage? = nil, controle: NSView? = nil, dans parent: NSView? = nil) {
-        let parent = parent ?? page
+    private func ligne(_ titre: String, _ note: String = "", h voulue: CGFloat? = nil, icone: NSImage? = nil, controle: NSView? = nil, dans parent: NSView? = nil) {
+        let parent = parent ?? page, h = voulue ?? hauteurLigne
         let x: CGFloat = icone == nil ? 0 : 44
         if let icone {
             let v = NSImageView(frame: NSRect(x: 0, y: y + (h - 32) / 2, width: 32, height: 32))
@@ -293,6 +295,10 @@ private final class ContenuReglages: VueRetournee {
         ligne("Confirmer avant de fermer une fenêtre", controle: Interrupteur(prefs.confirmerFermeture, description: "Confirmer avant de fermer une fenêtre") {
             [prefs] in prefs.confirmerFermeture = $0
         })
+        ligne("Déplacer le curseur", "Vers la fenêtre choisie, en son centre", controle: SegmentsVerre(
+            ["Jamais", "Autre écran", "Toujours"], choisi: SuiviCurseur.allCases.firstIndex(of: prefs.suiviCurseur) ?? 1,
+            description: "Déplacer le curseur vers la fenêtre choisie"
+        ) { [prefs] in prefs.suiviCurseur = SuiviCurseur.allCases[$0] })
         miseAJour()
         let version = texte("Task Manager \(Updater.version) (\(Updater.build))", taille: 12.5, couleur: Theme.encreDouce)
         version.frame = NSRect(x: 0, y: 491, width: 200, height: 17)

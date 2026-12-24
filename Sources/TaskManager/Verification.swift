@@ -56,6 +56,16 @@ enum Verification {
         attendre(2)
         photographier("03c-sombre")
         NSApp.appearance = nil
+        // Des récentes à la liste, la sélection change de taille en route.
+        panneau.survolerPourEssai(0)
+        attendreQue { panneau.selectionEnPlace }
+        photographier("03d-selection-recente")
+        panneau.survolerPourEssai(4)
+        attendre(0.08)
+        photographier("03e-selection-en-route")
+        let selection = attendreQue { panneau.selectionEnPlace }
+        print("la sélection arrive entière sur la ligne : \(selection)")
+        photographier("03f-selection-arrivee")
         panneau.survolerPourEssai(2)
         attendre(2.5)
         photographier("04-survol-et-apercu")
@@ -119,7 +129,7 @@ enum Verification {
         let bascule = basculeCorrecte(service, fenetres)
         photographierReglages()
         return refuses.isEmpty && auSurvol && repos == 14 && abs(ouvert - 432) < 1 && avecRecentes && replie == 14 && rechercheOuverte
-            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille
+            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection
     }
 
     private static func visible(_ p: Panneau) -> CGFloat {
