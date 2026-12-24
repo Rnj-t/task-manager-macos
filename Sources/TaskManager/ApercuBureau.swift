@@ -203,6 +203,8 @@ private final class VueApercu: NSView {
     init(ailleurs f: Fenetre, lieu: String, image: NSImage?, cadre: NSRect, echelle: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
+        // Le bureau reste en place, un peu assombri : la réduction ne se confond pas avec une vraie fenêtre.
+        layer?.backgroundColor = NSColor(white: 0, alpha: 0.32).cgColor
         if let image {
             let ombre = CALayer(), devant = CALayer()
             for c in [ombre, devant] { c.frame = cadre; c.cornerRadius = 12; layer?.addSublayer(c) }

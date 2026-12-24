@@ -431,7 +431,7 @@ final class LigneFenetre: VueCible {
         self.avecApercu = avecApercu
         self.deuxLignes = deuxLignes
         titre = texte(fenetre.libelle, taille: 14, graisse: .medium)
-        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : active ? "active" : fenetre.lieu
+        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : fenetre.lieu ?? (active ? "active" : nil)
         // Le lieu d'abord : au survol, la fin du texte passe sous les boutons.
         let ailleurs = etat != nil && etat == fenetre.lieu
         let mot = seule ? (ailleurs ? [etat, fenetre.app] : [fenetre.app, etat]).compactMap { $0 }.joined(separator: ", ") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""

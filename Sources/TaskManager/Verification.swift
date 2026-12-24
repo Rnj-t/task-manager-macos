@@ -61,7 +61,7 @@ enum Verification {
         attendreQue { panneau.selectionEnPlace }
         photographier("03d-selection-recente")
         panneau.survolerPourEssai(4)
-        attendre(0.08)
+        attendre(0.03)
         photographier("03e-selection-en-route")
         let selection = attendreQue { panneau.selectionEnPlace }
         print("la sélection arrive entière sur la ligne : \(selection)")
