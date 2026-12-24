@@ -145,6 +145,8 @@ func rechercheTolerante(saisie: String, attendu: Int) {
     // Une seule fenêtre : pas d'en-tête. Deux fenêtres : le nom de l'app au-dessus.
     #expect(plan.cartes == [.init(y: 0, hauteur: 92, avecEntete: false, lignes: [8]),
                             .init(y: 104, hauteur: 194, avecEntete: true, lignes: [138, 214])])
+    // Un filet entre les deux fenêtres de la même app, aucun pour l'app qui n'en a qu'une.
+    #expect(plan.cartes.map(\.filets) == [[], [214]])
     #expect(Disposition.hauteurPanneau(groupes, m, dans: place) == 80 + 188 + 298 + 18)
 }
 

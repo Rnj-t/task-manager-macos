@@ -54,6 +54,7 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
     private var vues: [String: VueCible] = [:]
     /// Éléments qui suivent le panneau à l'ouverture, avec leur rang.
     private var entrants: [(vue: NSView, rang: Int)] = []
+    private var filets: [Filet] = []
     private var entree: (debut: CFTimeInterval, sens: CGFloat)?
 
     private let fondRecherche = Pastille(.champ, rayon: 21)
@@ -149,6 +150,7 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
         cibles = []
         vues = [:]
         entrants = []
+        filets = []
 
         let avecBureaux = etat.plusieursLieux && !Self.cherche(etat)
         if avecBureaux {
@@ -164,6 +166,17 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
         for (i, carte) in plan.cartes.enumerated() {
             let fond = Pastille(.carte, rayon: 18, frame: NSRect(x: x, y: y + CGFloat(carte.y), width: utile, height: CGFloat(carte.hauteur)))
             poser(fond, rang: i + 1)
+        }
+        // Les filets commencent sous le titre, pas sous la vignette.
+        let retrait = LigneFenetre.debutTitre(hauteur: CGFloat(m.hauteurLigne), avecApercu: etat.avecApercus)
+        for (i, (groupe, carte)) in zip(groupes, plan.cartes).enumerated() {
+            for (j, haut) in carte.filets.enumerated() {
+                let gauche = x + CGFloat(m.marge) + retrait
+                let cadre = NSRect(x: gauche, y: y + CGFloat(haut), width: x + utile - CGFloat(m.marge) - 12 - gauche, height: 1)
+                let filet = Filet(frame: cadre, entre: groupe.fenetres[j].cle, et: groupe.fenetres[j + 1].cle)
+                poser(filet, rang: i + 1)
+                filets.append(filet)
+            }
         }
         liste.addSubview(lentille)
 
@@ -218,6 +231,7 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
         construirePied(etat)
         needsLayout = true
         layoutSubtreeIfNeeded()
+        filets.forEach { $0.marquer(chaude: etat.chaude, anime: false) }
         marquer(chaude: etat.chaude, aConfirmer: etat.aConfirmer, defiler: false)
         animerEntree()
     }
@@ -327,6 +341,7 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
 
     func marquer(chaude: String?, aConfirmer: String?, defiler: Bool) {
         for (cle, vue) in vues { vue.marquer(chaude: cle == chaude, aConfirmer: cle == aConfirmer) }
+        filets.forEach { $0.marquer(chaude: chaude, anime: !Preferences.partagees.sansMouvement) }
         let vue = chaude.flatMap { vues[$0] }
         // Autour d'une vignette récente, la sélection déborde un peu.
         lentille.viser(vue.map { $0 is CarteRecente ? NSRect(x: $0.frame.minX - 7, y: $0.frame.minY - 7, width: $0.frame.width + 14, height: $0.frame.height + 13) : $0.frame },
@@ -342,6 +357,45 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
 
     /// Position d'une ligne, pour placer une bulle à côté.
     func cadre(de cle: String) -> NSRect? { vues[cle].map { $0.convert($0.bounds, to: self) } }
+}
+
+/// Trait discret entre deux fenêtres de la même app. Il s'efface contre la sélection, qui délimite déjà la ligne.
+private final class Filet: NSView {
+    private let voisines: [String]
+    /// Le trait s'efface à part : l'entrée des cartes anime déjà l'opacité de la vue entière.
+    private let trait: NSView
+
+    init(frame: NSRect, entre dessus: String, et dessous: String) {
+        voisines = [dessus, dessous]
+        trait = Trait(frame: NSRect(origin: .zero, size: frame.size))
+        super.init(frame: frame)
+        addSubview(trait)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func marquer(chaude: String?, anime: Bool) {
+        let contreLaSelection = chaude.map { voisines.contains($0) } ?? false
+        let opacite: CGFloat = contreLaSelection ? 0 : 1
+        guard anime else {
+            trait.alphaValue = opacite
+            return
+        }
+        guard trait.alphaValue != opacite else { return }
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0.2
+            trait.animator().alphaValue = opacite
+        }
+    }
+
+    private final class Trait: NSView {
+        override func draw(_ dirtyRect: NSRect) {
+            Theme.trait.setFill()
+            bounds.fill()
+        }
+    }
 }
 
 /// Une fenêtre qu'on peut survoler et choisir.
@@ -449,10 +503,14 @@ final class LigneFenetre: VueCible {
 
     required init?(coder: NSCoder) { nil }
 
+    private static func largeurVignette(_ hauteur: CGFloat) -> CGFloat { (hauteur * 1.55).rounded() }
+
+    static func debutTitre(hauteur: CGFloat, avecApercu: Bool) -> CGFloat { avecApercu ? 8 + largeurVignette(hauteur - 16) + 14 : 10 }
+
     func disposer() {
         let h = bounds.height - 16
         vignette.rayon = 6
-        vignette.cadre = NSRect(x: 8, y: 8, width: (h * 1.55).rounded(), height: h)
+        vignette.cadre = NSRect(x: 8, y: 8, width: Self.largeurVignette(h), height: h)
         numero.frame = NSRect(x: bounds.width - 30, y: (bounds.height - 17) / 2, width: 18, height: 17)
         marquer(chaude: false, aConfirmer: false)
     }
@@ -466,7 +524,7 @@ final class LigneFenetre: VueCible {
         boutons.forEach { $0.isHidden = !chaude || aConfirmer }
         confirmation.forEach { $0.isHidden = !chaude || !aConfirmer }
 
-        let gauche: CGFloat = avecApercu ? vignette.cadre.maxX + 14 : 10
+        let gauche: CGFloat = Self.debutTitre(hauteur: bounds.height, avecApercu: avecApercu)
         let reserve: CGFloat = !chaude ? 42 : aConfirmer ? 168 : 138
         let largeur = max(bounds.width - gauche - reserve, 20)
         let voulue = deuxLignes ? titre.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: largeur, height: 1000)).height ?? 18 : 18
