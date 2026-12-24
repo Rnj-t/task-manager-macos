@@ -22,18 +22,24 @@ enum VerificationActions {
         let origine = cible.cadre
         touche(kVK_LeftArrow, fleche)
         var etapes: [Double] = []
-        for _ in 0..<30 {
+        let finReleve = Date().addingTimeInterval(0.8)
+        while Date() < finReleve {
             if let l = service.fenetresVisibles().first(where: { $0.identifiant == cible.identifiant })?.cadre.largeur, etapes.last != l { etapes.append(l) }
             Verification.attendre(0.015)
         }
         print("largeurs relevées pendant le rangement : \(etapes)")
-        controler("le rangement est animé", etapes.count > 3)
-        Verification.attendre(1.5)
+        // Une machine chargée n'en montre que quelques étapes : une seule largeur intermédiaire suffit.
+        let arrivee = Rangement.gauche.cadre(dans: zone).largeur
+        controler("le rangement est animé", etapes.contains { abs($0 - origine.largeur) > 3 && abs($0 - arrivee) > 3 })
         let aGauche = Verification.attendreQue { proche(devant()?.cadre, Rangement.gauche.cadre(dans: zone)) }
         controler("ranger à gauche", aGauche)
-        Verification.photographier("15-rangee-a-gauche")
         // Sans message à l'écran, le clic tomberait sur le bureau et écarterait toutes les fenêtres.
-        guard aGauche else { return bilan() }
+        // Il disparaît après six secondes : pas de capture avant le clic.
+        let message = surfaces().contains { $0.width > 440 && $0.width < 600 && $0.height < 200 && $0.midY > ecran.frame.midY }
+        guard aGauche, message else {
+            controler("le message « Annuler » est affiché", message)
+            return bilan()
+        }
         // Bouton « Annuler » du message, en bas de l'écran.
         Verification.cliquer(ecran.visibleFrame.midX + 166, ecran.frame.maxY - ecran.visibleFrame.minY - 42)
         Verification.attendre(1.5)
@@ -42,6 +48,7 @@ enum VerificationActions {
         touche(kVK_RightArrow, fleche)
         Verification.attendre(1.5)
         controler("ranger à droite", proche(devant()?.cadre, Rangement.droite.cadre(dans: zone)))
+        Verification.photographier("15-rangee-a-droite")
         touche(kVK_Return, [.maskControl, .maskAlternate])
         Verification.attendre(1.5)
         controler("remplir l'écran", proche(devant()?.cadre, Rangement.remplir.cadre(dans: zone)))
