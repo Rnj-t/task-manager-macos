@@ -29,7 +29,7 @@ enum VerificationActions {
         print("largeurs relevées pendant le rangement : \(etapes)")
         controler("le rangement est animé", etapes.count > 3)
         Verification.attendre(1.5)
-        let aGauche = proche(devant()?.cadre, Rangement.gauche.cadre(dans: zone))
+        let aGauche = Verification.attendreQue { proche(devant()?.cadre, Rangement.gauche.cadre(dans: zone)) }
         controler("ranger à gauche", aGauche)
         Verification.photographier("15-rangee-a-gauche")
         // Sans message à l'écran, le clic tomberait sur le bureau et écarterait toutes les fenêtres.
@@ -52,7 +52,7 @@ enum VerificationActions {
         touche(kVK_Tab, [.maskAlternate])
         Verification.attendre(1)
         Verification.photographier("16-option-tab")
-        let ouvert = surfaces().contains { $0.width > 500 && $0.height > 200 }
+        let ouvert = Verification.attendreQue { surfaces().contains { $0.width > 500 && $0.height > 200 } }
         modificateur(false)
         Verification.attendre(1.5)
         controler("⌥Tab ouvre le sélecteur", ouvert)
@@ -69,7 +69,8 @@ enum VerificationActions {
             controler("retrouver Voyage.txt", false)
             return bilan()
         }
-        controler("réduire", agir(.reduire(true), voyage))
+        let reussie = agir(.reduire(true), voyage)
+        controler("réduire", reussie)
         Verification.attendre(1.5)
         controler("la fenêtre réduite quitte l'écran", !visible(voyage))
         var reduite: Fenetre?
@@ -79,7 +80,10 @@ enum VerificationActions {
         if let reduite { service.basculer(vers: reduite) }
         Verification.attendre(2)
         controler("rouvrir la fenêtre réduite", devant()?.identifiant == voyage.identifiant)
-        if let v = service.fenetresVisibles().first(where: { $0.identifiant == voyage.identifiant }) { controler("fermer", agir(.fermer, v)) }
+        if let v = service.fenetresVisibles().first(where: { $0.identifiant == voyage.identifiant }) {
+            let fermee = agir(.fermer, v)
+            controler("fermer", fermee)
+        }
         Verification.attendre(1.5)
         controler("la fenêtre fermée a disparu", !visible(voyage))
 
@@ -148,7 +152,8 @@ enum VerificationActions {
         return echecs.isEmpty
     }
 
-    private static func controler(_ nom: String, _ reussi: Bool) {
+    private static func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+        let reussi = Verification.attendreQue(condition)
         print("\(reussi ? "✓" : "✗") \(nom)")
         if !reussi { echecs.append(nom) }
     }

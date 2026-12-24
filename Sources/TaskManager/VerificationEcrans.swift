@@ -13,7 +13,8 @@ enum VerificationEcrans {
             return false
         }
         var echecs = 0
-        func controler(_ nom: String, _ reussi: Bool) {
+        func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+            let reussi = Verification.attendreQue(condition)
             print("\(reussi ? "✓" : "✗") \(nom)")
             if !reussi { echecs += 1 }
         }

@@ -42,7 +42,9 @@ jobs:
       - run: ./construire.sh
       - name: Essayer l'app
         run: ./essayer.sh
+      # Même si l'essai précédent échoue, pour tout savoir en une fois. Un seul échec empêche la publication.
       - name: Essayer la mise à jour
+        if: ${{ !cancelled() }}
         run: Outils/essayer-mise-a-jour.sh
       # Publiées même après un échec, pour voir ce qui ne va pas.
       - name: Publier les captures

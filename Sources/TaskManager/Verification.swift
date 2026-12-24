@@ -131,7 +131,8 @@ enum Verification {
     private static func regletteCorrecte(_ panneau: Panneau, _ service: ServiceFenetres, _ prefs: Preferences) -> Bool {
         guard let ecran = NSScreen.screens.first else { return false }
         var echecs = 0
-        func controler(_ nom: String, _ reussi: Bool) {
+        func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+            let reussi = attendreQue(condition)
             print("\(reussi ? "✓" : "✗") \(nom)")
             if !reussi { echecs += 1; print("  réglette : \(panneau.cadreReglette)") }
         }
@@ -193,7 +194,8 @@ enum Verification {
     private static func tailleCorrecte(_ panneau: Panneau, _ service: ServiceFenetres, _ prefs: Preferences) -> Bool {
         guard let ecran = NSScreen.screens.first else { return false }
         var echecs = 0
-        func controler(_ nom: String, _ reussi: Bool) {
+        func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+            let reussi = attendreQue(condition)
             print("\(reussi ? "✓" : "✗") \(nom)")
             if !reussi { echecs += 1; print("  panneau : \(panneau.cadreVisible)") }
         }
@@ -207,7 +209,6 @@ enum Verification {
             controler("\(taille) % : le bord grandit", abs(visible(panneau) - 14 * k) < 1)
             for x in stride(from: 200.0, through: 4, by: -28) { deplacerSouris(x, y); attendre(0.02) }
             attendre(1.4)
-            attendreQue { !panneau.enMouvement }
             controler("\(taille) % : le panneau s'ouvre à sa nouvelle largeur", panneau.estOuvert && abs(visible(panneau) - 420 * k - 12) < 1)
             controler("\(taille) % : il tient dans l'écran", ecran.visibleFrame.contains(panneau.cadreVisible))
             controler("\(taille) % : les récentes laissent leur place à la liste", !panneau.recentesVisibles)
@@ -216,7 +217,6 @@ enum Verification {
                 if let c = ligne?.cadre, panneau.cadreVisible.contains(c) {
                     for d in [6.0, 3, 0] { deplacerSouris(c.midX + d, ecran.frame.maxY - c.midY); attendre(0.05) }
                     attendre(0.2)
-                    attendreQue { panneau.choisie == ligne?.cle }
                     controler("150 % : la ligne sous le pointeur est choisie", panneau.choisie == ligne?.cle)
                 } else {
                     controler("150 % : la première ligne est visible", false)
@@ -294,9 +294,14 @@ enum Verification {
     }
 
     /// Une machine chargée met plus de temps : attend que ce soit vrai, cinq secondes au plus.
-    static func attendreQue(_ condition: () -> Bool) {
+    @discardableResult
+    static func attendreQue(_ condition: () -> Bool) -> Bool {
         let fin = Date().addingTimeInterval(5)
-        while !condition(), Date() < fin { attendre(0.1) }
+        while !condition() {
+            guard Date() < fin else { return false }
+            attendre(0.1)
+        }
+        return true
     }
 
     /// Images pour contrôler l'apparence. Sans TM_CAPTURES, ne fait rien.

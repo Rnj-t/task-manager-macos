@@ -27,6 +27,10 @@ remplacer() {
   Ressources/remplacer.sh "$pid" "$app" "$essai/$1/Task Manager.app" "$dossier" "$1"
 }
 
+# L'essai précédent peut avoir laissé l'app ouverte.
+pkill -f "^$app/Contents/MacOS/TaskManager" || true
+sleep 1
+rm -rf "$app"
 preparer 1001; preparer 1002; preparer 1003 casse
 ditto "$essai/1001/Task Manager.app" "$app"
 avant=$(exigence)
