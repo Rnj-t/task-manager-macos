@@ -55,6 +55,8 @@ enum VerificationEcrans {
         approcher(second, .gauche)
         controler("le panneau s'ouvre contre l'autre écran", panneau.estOuvert && abs(panneau.cadreVisible.minX - second.frame.minX - 12) < 1)
         controler("ouvert, rien ne déborde sur l'écran voisin", reste(second))
+        let lieux = capsulesAffichees()
+        controler("chaque ligne dit son écran en entier", lieux.count >= 4 && !lieux.contains(where: \.estCoupee))
         Verification.photographier("22-second-ecran-ouvert", ecran: 2)
         partir()
         controler("le panneau se replie", !panneau.estOuvert)
@@ -111,6 +113,8 @@ enum VerificationEcrans {
                           panneau.cadreApercu.map { principal.visibleFrame.contains($0) && $0.minX >= panneau.cadreVisible.maxX && $0.width < 700 } ?? false)
                 controler("un contour la désigne sur son écran", panneau.cadreContour == voyage()?.cadre.rectAppKit)
                 Verification.attendre(0.5)
+                let capsules = capsulesAffichees()
+                controler("les noms d'écran sont entiers, dans la liste et sous l'aperçu", capsules.count >= 2 && !capsules.contains(where: \.estCoupee))
                 Verification.photographier("31-apercu-autre-ecran")
                 Verification.photographier("31b-contour-autre-ecran", ecran: 2)
                 panneau.allerPourEssai(cle)
@@ -172,5 +176,11 @@ enum VerificationEcrans {
         reglages.fermer()
         prefs.choisirEcran("", nom: "")
         return echecs == 0
+    }
+
+    /// Les capsules des fenêtres de l'app à l'écran.
+    private static func capsulesAffichees() -> [CapsuleLieu] {
+        func dans(_ vue: NSView) -> [CapsuleLieu] { vue.subviews.flatMap { ($0 as? CapsuleLieu).map { [$0] } ?? dans($0) } }
+        return NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(dans)
     }
 }

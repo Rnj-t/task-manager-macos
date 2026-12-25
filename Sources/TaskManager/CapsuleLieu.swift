@@ -16,7 +16,7 @@ final class CapsuleLieu: VueRetournee {
         k = echelle
         let encre = surImage ? NSColor(code: "EDF1F6") : Theme.encre
         nom = texte(lieu, taille: (surImage ? 12 : 11) * echelle, graisse: surImage ? .medium : .semibold, couleur: encre)
-        largeur = ceil(nom.intrinsicContentSize.width) + (surImage ? 40 : 29) * echelle
+        largeur = nom.largeurEntiere + (surImage ? 35 : 25) * echelle
         super.init(frame: .zero)
         icone.image = symbole(bureau ? "rectangle.on.rectangle" : "display", taille: (surImage ? 11 : 9) * echelle)
         icone.contentTintColor = encre
@@ -32,12 +32,15 @@ final class CapsuleLieu: VueRetournee {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let marge = (surImage ? 9 : 6) * k, cote = (surImage ? 15 : 12) * k, debut = marge + cote + (surImage ? 5 : 4) * k
+        let marge = (surImage ? 9 : 6) * k, cote = (surImage ? 15 : 12) * k, debut = marge + cote + (surImage ? 3 : 2) * k
         icone.frame = NSRect(x: marge, y: (bounds.height - cote) / 2, width: cote, height: cote)
         let h = ceil(nom.intrinsicContentSize.height)
-        nom.frame = NSRect(x: debut, y: ((bounds.height - h) / 2).rounded(), width: max(bounds.width - debut - (surImage ? 9 : 5) * k, 0), height: h)
+        nom.frame = NSRect(x: debut, y: ((bounds.height - h) / 2).rounded(), width: max(bounds.width - debut - (surImage ? 8 : 5) * k, 0), height: h)
         needsDisplay = true
     }
+
+    /// Le nom affiché est coupé. Pour les vérifications automatiques.
+    var estCoupee: Bool { nom.cell?.expansionFrame(withFrame: nom.bounds, in: nom) != .zero }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.height / 2

@@ -314,6 +314,11 @@ func texte(_ valeur: String, taille: CGFloat = 13, graisse: NSFont.Weight = .reg
     return champ
 }
 
+extension NSTextField {
+    /// Largeur qui montre tout le texte. `intrinsicContentSize` oublie les marges de la cellule, et le champ coupe la fin.
+    var largeurEntiere: CGFloat { ceil(attributedStringValue.size().width) + 6 }
+}
+
 func symbole(_ nom: String, taille: CGFloat, graisse: NSFont.Weight = .medium) -> NSImage? {
     NSImage(systemSymbolName: nom, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: taille, weight: graisse))

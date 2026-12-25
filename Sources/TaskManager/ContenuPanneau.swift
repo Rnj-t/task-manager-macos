@@ -566,10 +566,10 @@ final class LigneFenetre: VueCible {
         guard let capsule else { return }
         let retrait: CGFloat = petiteIcone == nil ? 0 : 22, place = (x.map { $0 - 6 } ?? textes.frame.maxX) - textes.frame.minX - retrait
         let voulue = min(capsule.largeur, max(place, 0))
-        let nom = detail.stringValue.isEmpty ? 0 : min(ceil(detail.intrinsicContentSize.width), max(place - voulue - 6, 0))
+        let nom = detail.stringValue.isEmpty ? 0 : min(detail.largeurEntiere, max(place - voulue - 4, 0))
         detail.isHidden = x != nil
         detail.frame.size.width = nom
-        capsule.frame = NSRect(x: textes.frame.minX + retrait + (x != nil || nom == 0 ? 0 : nom + 6), y: titre.frame.maxY + 1, width: voulue, height: CapsuleLieu.hauteur)
+        capsule.frame = NSRect(x: textes.frame.minX + retrait + (x != nil || nom == 0 ? 0 : nom + 4), y: titre.frame.maxY + 1, width: voulue, height: CapsuleLieu.hauteur)
     }
 
     private func disposerTextes() {
