@@ -58,6 +58,11 @@ enum VerificationEcrans {
         let lieux = capsulesAffichees()
         controler("chaque ligne dit son écran en entier", lieux.count >= 4 && !lieux.contains(where: \.estCoupee))
         Verification.photographier("22-second-ecran-ouvert", ecran: 2)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        // Le verre passe au sombre en fondu.
+        Verification.attendre(2)
+        Verification.photographier("22b-second-ecran-sombre", ecran: 2)
+        NSApp.appearance = nil
         partir()
         controler("le panneau se replie", !panneau.estOuvert)
 

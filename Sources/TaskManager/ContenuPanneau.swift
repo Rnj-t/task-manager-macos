@@ -564,7 +564,8 @@ final class LigneFenetre: VueCible {
     /// Sous le titre, après le nom de l'app. Elle reste entière : au survol, le nom lui laisse la place, et l'icône suffit.
     private func placerCapsule(jusqua x: CGFloat?) {
         guard let capsule else { return }
-        let retrait: CGFloat = petiteIcone == nil ? 0 : 22, place = (x.map { $0 - 6 } ?? textes.frame.maxX) - textes.frame.minX - retrait
+        // Sans icône, elle s'aligne sur les lettres du titre, que leur champ décale de 2 points.
+        let retrait: CGFloat = petiteIcone == nil ? 2 : 22, place = (x.map { $0 - 6 } ?? textes.frame.maxX) - textes.frame.minX - retrait
         let voulue = min(capsule.largeur, max(place, 0))
         let nom = detail.stringValue.isEmpty ? 0 : min(detail.largeurEntiere, max(place - voulue - 4, 0))
         detail.isHidden = x != nil

@@ -40,7 +40,7 @@ final class CapsuleLieu: VueRetournee {
     }
 
     /// Le nom affiché est coupé. Pour les vérifications automatiques.
-    var estCoupee: Bool { nom.cell?.expansionFrame(withFrame: nom.bounds, in: nom) != .zero }
+    var estCoupee: Bool { !(nom.cell?.expansionFrame(withFrame: nom.bounds, in: nom).isEmpty ?? true) }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.height / 2
