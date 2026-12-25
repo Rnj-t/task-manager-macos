@@ -158,9 +158,9 @@ final class ServiceFenetres {
         let anime = !Preferences.partagees.sansMouvement
         file.async {
             let reussi = Self.executer(action, sur: fenetre, anime: anime)
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 // Après un échec, on peut réessayer tout de suite.
-                if ferme, !reussi { self?.fermetures.remove(cle) }
+                if ferme, !reussi { self.fermetures.remove(cle) }
                 ensuite(reussi)
             }
         }
