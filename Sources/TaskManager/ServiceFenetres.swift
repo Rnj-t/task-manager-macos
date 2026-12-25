@@ -7,6 +7,8 @@ import Noyau
 final class ServiceFenetres {
     private let file = DispatchQueue(label: "local.task-manager.fenetres", qos: .userInitiated)
     private static let delaiMaximal: Float = 0.25
+    /// Fermetures demandées il y a moins d'une seconde.
+    private var fermetures: Set<String> = []
 
     // MARK: Liste
 
@@ -92,13 +94,15 @@ final class ServiceFenetres {
                     }
                 }
                 for (element, candidate) in zip(elements, candidates) where Self.estReduite(element) {
-                    reduites.append(Fenetre(
+                    var reduite = Fenetre(
                         identifiant: nil, pid: app.pid, app: app.nom, titre: candidate.titre,
                         cadre: candidate.cadre ?? Cadre(x: 0, y: 0, largeur: 0, hauteur: 0), reduite: true
-                    ))
+                    )
+                    reduite.reference = candidate.identifiant
+                    reduites.append(reduite)
                 }
             }
-            DispatchQueue.main.async { ensuite(resultat + reduites) }
+            DispatchQueue.main.async { ensuite(resultat + Fenetre.distinguer(reduites)) }
         }
     }
 
@@ -141,18 +145,32 @@ final class ServiceFenetres {
     }
 
     /// Agit sur une seule fenêtre. Répond false si l'app n'est pas autorisée ou si la fenêtre n'est pas identifiée sans doute.
+    /// Un double clic sur « Fermer » ne compte qu'une fois : la seconde demande reste sans réponse.
     func agir(_ action: Action, sur fenetre: Fenetre, ensuite: @escaping (Bool) -> Void) {
         guard peutAgir(sur: fenetre) else { return ensuite(false) }
+        let cle = fenetre.cle
+        var ferme = false
+        if case .fermer = action {
+            guard fermetures.insert(cle).inserted else { return }
+            ferme = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.fermetures.remove(cle) }
+        }
         let anime = !Preferences.partagees.sansMouvement
         file.async {
             let reussi = Self.executer(action, sur: fenetre, anime: anime)
-            DispatchQueue.main.async { ensuite(reussi) }
+            DispatchQueue.main.async {
+                // Après un échec, on peut réessayer tout de suite.
+                if ferme, !reussi { self.fermetures.remove(cle) }
+                ensuite(reussi)
+            }
         }
     }
 
     private static func executer(_ action: Action, sur fenetre: Fenetre, anime: Bool) -> Bool {
         let elements = fenetresAX(fenetre.pid).filter { estReduite($0) == fenetre.reduite }
-        guard let indice = Correspondance.trouver(fenetre, parmi: elements.map(candidate)) else { return false }
+        var strict = false
+        if case .fermer = action { strict = true }
+        guard let indice = Correspondance.trouver(fenetre, parmi: elements.map(candidate), strict: strict) else { return false }
         let element = elements[indice]
         switch action {
         case .fermer:
@@ -230,6 +248,22 @@ final class ServiceFenetres {
         valeur(element, kAXMinimizedAttribute) as? Bool ?? false
     }
 
+    private typealias LireIdentifiant = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+
+    /// Fonction privée de macOS, cherchée à l'exécution comme dans `Bureaux`.
+    /// Sans elle, les fenêtres se reconnaissent à leur titre et à leur place.
+    private static let lireIdentifiant = dlsym(dlopen(nil, RTLD_LAZY), "_AXUIElementGetWindow")
+        .map { unsafeBitCast($0, to: LireIdentifiant.self) }
+
+    private static func identifiant(de element: AXUIElement) -> UInt32? {
+        var numero: CGWindowID = 0
+        guard let lireIdentifiant, lireIdentifiant(element, &numero) == .success, numero != 0 else { return nil }
+        return numero
+    }
+
+    /// Identifiants que l'app donne pour ses fenêtres.
+    static func identifiantsPourEssai(_ pid: pid_t) -> [UInt32?] { fenetresAX(pid).map(identifiant(de:)) }
+
     private static func candidate(_ element: AXUIElement) -> Candidate {
         var origine = CGPoint.zero
         var taille = CGSize.zero
@@ -240,7 +274,7 @@ final class ServiceFenetres {
            AXValueGetValue(t as! AXValue, .cgSize, &taille) {
             cadre = Cadre(CGRect(origin: origine, size: taille))
         }
-        return Candidate(titre: valeur(element, kAXTitleAttribute) as? String, cadre: cadre)
+        return Candidate(identifiant: identifiant(de: element), titre: valeur(element, kAXTitleAttribute) as? String, cadre: cadre)
     }
 }
 

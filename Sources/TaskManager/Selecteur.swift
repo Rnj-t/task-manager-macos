@@ -15,6 +15,9 @@ final class Selecteur: NSObject, NSWindowDelegate {
     private var choix = 0
     private var maintenu = false
     private var tour = 0
+    /// Fenêtre dont la fermeture attend un second ⌘W.
+    private var aFermer: String?
+    private var relachement: Timer?
     /// Taille des vignettes, selon la place à l'écran.
     private var carte = Disposition.carte(nombre: 1, dans: Place(largeur: 0, hauteur: 0))
 
@@ -49,7 +52,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
             self.valider()
         }
         let c = ContenuSelecteur()
-        c.survol = { [weak self] i in self?.choix = i; self?.contenu?.marquer(i, glisse: false) }
+        c.survol = { [weak self] i in self?.annulerFermeture(); self?.choix = i; self?.contenu?.marquer(i, glisse: false) }
         c.clic = { [weak self] i in self?.choix = i; self?.valider() }
         contenu = c
         f.vitrer(c, rayon: 40, profond: true)
@@ -59,6 +62,18 @@ final class Selecteur: NSObject, NSWindowDelegate {
         ombrage?.montrer()
         f.makeKeyAndOrderFront(nil)
         f.apparaitre()
+        if maintenu {
+            // Un relâchement pendant l'ouverture part vers l'app de devant, sans nous prévenir : on regarde aussi l'état du clavier.
+            let verifier: () -> Void = { [weak self] in
+                guard let self, self.estOuvert, self.tour == courant, !Self.enfonces(modificateurs, NSEvent.modifierFlags) else { return }
+                self.valider()
+            }
+            verifier()
+            guard estOuvert else { return }
+            let minuterie = Timer(timeInterval: 0.1, repeats: true) { _ in verifier() }
+            RunLoop.main.add(minuterie, forMode: .common)
+            relachement = minuterie
+        }
 
         service.completer(toutes) { [weak self] completees in
             guard let self, self.estOuvert, self.tour == courant, completees != self.toutes else { return }
@@ -74,6 +89,9 @@ final class Selecteur: NSObject, NSWindowDelegate {
 
     func fermer() {
         guard let f = fenetre else { return }
+        relachement?.invalidate()
+        relachement = nil
+        aFermer = nil
         fenetre = nil
         contenu = nil
         f.delegate = nil
@@ -96,6 +114,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
         montrees = Array(Recherche.trier(toutes, saisie: saisie) { ($0.libelle, $0.app) }.prefix(Self.maximum))
         if let cle, let i = montrees.firstIndex(where: { $0.cle == cle }) { choix = i }
         choix = min(choix, max(montrees.count - 1, 0))
+        if aFermer != nil, !montrees.indices.contains(choix) || montrees[choix].cle != aFermer { aFermer = nil }
         let prevues = min(toutes.count, Self.maximum)
         // Agrandie, la grille perd des colonnes et gagne des rangées : elle s'arrête à la hauteur de l'écran.
         var k = Preferences.partagees.echelle(sur: ecran)
@@ -108,6 +127,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
         // La grille garde sa taille pendant la saisie.
         let taille = contenu.montrer(montrees, carte, prevues: prevues, saisie: saisie, choix: choix, apercus: apercus,
                                      largeurMaximale: (zone.width - 40) / k) * k
+        contenu.demanderFermeture(aFermer != nil)
         fenetre.echelle = k
         fenetre.cadreVerre = NSRect(x: (zone.midX - taille.width / 2).rounded(), y: (zone.midY - taille.height / 2).rounded(),
                                     width: taille.width, height: taille.height)
@@ -136,10 +156,14 @@ final class Selecteur: NSObject, NSWindowDelegate {
     }
 
     private func touche(_ event: NSEvent) -> Bool {
+        let commande = event.modifierFlags.contains(.command) ? event.charactersIgnoringModifiers?.lowercased() : nil
+        // Tout autre geste que ⌘W renonce à fermer. Échap ne fait alors que cela.
+        if commande != "w", annulerFermeture(), Int(event.keyCode) == kVK_Escape { return true }
         if event.modifierFlags.contains(.command) {
-            switch event.charactersIgnoringModifiers?.lowercased() {
+            switch commande {
             case "m": surChoix { f in agir(.reduire(!f.reduite), f) }
-            case "w": surChoix { f in agir(.fermer, f) }
+            // Une touche gardée enfoncée ne confirme pas, et ne ferme pas les fenêtres l'une après l'autre.
+            case "w": if !event.isARepeat { surChoix(fermer) }
             case "q": surChoix { f in
                 NSRunningApplication(processIdentifier: f.pid)?.terminate()
                 toutes.removeAll { $0.pid == f.pid }
@@ -170,6 +194,29 @@ final class Selecteur: NSObject, NSWindowDelegate {
         return true
     }
 
+    private func fermer(_ f: Fenetre) {
+        if Preferences.partagees.confirmerFermeture, service.peutAgir(sur: f), aFermer != f.cle {
+            aFermer = f.cle
+            contenu?.demanderFermeture(true)
+            if let fenetre {
+                NSAccessibility.post(element: fenetre, notification: .announcementRequested,
+                                     userInfo: [.announcement: "Fermer « \(f.libelle) » ? Commande W pour confirmer, Échap pour annuler."])
+            }
+            return
+        }
+        annulerFermeture()
+        agir(.fermer, f)
+    }
+
+    /// Répond true si une fermeture attendait.
+    @discardableResult
+    private func annulerFermeture() -> Bool {
+        guard aFermer != nil else { return false }
+        aFermer = nil
+        contenu?.demanderFermeture(false)
+        return true
+    }
+
     private func agir(_ action: ServiceFenetres.Action, _ f: Fenetre) {
         guard service.peutAgir(sur: f) else {
             fermer()
@@ -193,6 +240,7 @@ private final class ContenuSelecteur: VueRetournee {
     private(set) var colonnes = 5
     private var cartes: [CarteSelecteur] = []
     private let lentille = Lentille()
+    private let pied = texte("")
 
     static func mesurer(_ prevues: Int, _ carte: MesuresCarte, largeurMaximale: CGFloat) -> (colonnes: Int, taille: NSSize) {
         let g = Disposition.grille(nombre: prevues, carte: carte, largeurMaximale: Double(largeurMaximale))
@@ -235,23 +283,28 @@ private final class ContenuSelecteur: VueRetournee {
             vide.frame = NSRect(x: 20, y: 128, width: largeur - 40, height: 18)
             addSubview(vide)
         }
-        let aide = NSMutableAttributedString()
-        for (touche, mot) in [("↩", "Ouvrir"), ("⌘M", "Réduire"), ("⌘W", "Fermer"), ("⌘Q", "Quitter l’app")] {
-            if aide.length > 0 { aide.append(NSAttributedString(string: "        ")) }
-            aide.append(NSAttributedString(string: touche, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]))
-            aide.append(NSAttributedString(string: " " + mot, attributes: [.font: NSFont.systemFont(ofSize: 12)]))
-        }
-        aide.addAttribute(.foregroundColor, value: Theme.encreDouce, range: NSRange(location: 0, length: aide.length))
-        let centre = NSMutableParagraphStyle()
-        centre.alignment = .center
-        aide.addAttribute(.paragraphStyle, value: centre, range: NSRange(location: 0, length: aide.length))
-        let pied = texte("")
-        pied.attributedStringValue = aide
-        pied.alignment = .center
         pied.frame = NSRect(x: 20, y: taille.height - 39, width: largeur - 40, height: 16)
         addSubview(pied)
         marquer(choix, glisse: false)
         return taille
+    }
+
+    /// Le bas de la grille rappelle les touches, ou demande de confirmer la fermeture.
+    func demanderFermeture(_ oui: Bool) {
+        let touches = oui ? [("⌘W", "Confirmer la fermeture"), ("⎋", "Annuler")]
+            : [("↩", "Ouvrir"), ("⌘M", "Réduire"), ("⌘W", "Fermer"), ("⌘Q", "Quitter l’app")]
+        let aide = NSMutableAttributedString()
+        for (touche, mot) in touches {
+            if aide.length > 0 { aide.append(NSAttributedString(string: "        ")) }
+            aide.append(NSAttributedString(string: touche, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]))
+            aide.append(NSAttributedString(string: " " + mot, attributes: [.font: NSFont.systemFont(ofSize: 12)]))
+        }
+        aide.addAttribute(.foregroundColor, value: oui ? Theme.encre : Theme.encreDouce, range: NSRange(location: 0, length: aide.length))
+        let centre = NSMutableParagraphStyle()
+        centre.alignment = .center
+        aide.addAttribute(.paragraphStyle, value: centre, range: NSRange(location: 0, length: aide.length))
+        pied.attributedStringValue = aide
+        pied.alignment = .center
     }
 
     func marquer(_ choix: Int, glisse: Bool) {

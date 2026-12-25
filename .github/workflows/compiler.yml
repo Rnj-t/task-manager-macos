@@ -24,7 +24,7 @@ jobs:
   app:
     needs: noyau
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: write
     env:
@@ -40,6 +40,9 @@ jobs:
         env:
           CERTIFICAT: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICAT || '' }}
       - run: ./construire.sh
+      # La même app, avec les vérifications automatiques en plus. Seule la première est publiée.
+      - name: Construire l'app d'essai
+        run: ESSAIS=oui ./construire.sh
       - name: Essayer l'app
         run: ./essayer.sh
       # Même si l'essai précédent échoue, pour tout savoir en une fois. Un seul échec empêche la publication.

@@ -1,3 +1,4 @@
+#if ESSAIS
 import AppKit
 import Noyau
 
@@ -189,3 +190,4 @@ enum VerificationEcrans {
         return NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(dans)
     }
 }
+#endif

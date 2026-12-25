@@ -28,11 +28,6 @@ struct EtatPanneau {
     var plusieursLieux: Bool { fenetres.contains { $0.lieu != nil } }
 }
 
-extension Fenetre {
-    /// Désigne la fenêtre dans les listes. Une fenêtre réduite n'a pas toujours d'identifiant.
-    var cle: String { identifiant.map { "f\($0)" } ?? "r\(pid)-\(titre ?? "")" }
-}
-
 /// L'intérieur du panneau : recherche, fenêtres récentes, puis toutes les fenêtres par app.
 final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
     weak var actions: ActionsPanneau?

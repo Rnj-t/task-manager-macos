@@ -39,14 +39,15 @@ Réglages, Général, « Désinstaller… ». L'app va à la corbeille ; ses ré
 - `Sources/Noyau` : la logique, sans interface. Testée par `swift test`, aussi sous Linux.
 - `Sources/TaskManager` : l'app (AppKit).
 - `./construire.sh` : compile et prépare `dist/Task Manager.app`. Une app compilée ainsi, sans le certificat des versions publiées, ne se met pas à jour toute seule.
-- `./essayer.sh` : essaie l'app sur une machine de GitHub, captures d'écran comprises.
+- `ESSAIS=oui ./construire.sh` : prépare à part `dist/essais/Task Manager.app`, la même app avec les vérifications automatiques. Elles ne sont pas dans l'app publiée.
+- `./essayer.sh` : essaie cette app sur une machine de GitHub, captures d'écran comprises.
 - `Outils/icone.sh` : recompile l'icône du Finder après un changement dans `Ressources/Icone.icon` (demande Xcode).
 
 L'app utilise quelques fonctions privées de macOS pour connaître les bureaux et reconnaître les fenêtres. Une mise à jour de macOS peut donc la gêner.
 
 Chaque pull request est testée, compilée et essayée par GitHub. Chaque envoi sur `main` publie en plus une version numérotée, comme `v0.7.0-57`, que les apps installées récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
 
-**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret GitHub `CERTIFICAT`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat et à l'identifiant `local.task-manager` : ne changer ni l'un ni l'autre. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, et changer l'adresse du dépôt dans `Updater.swift`.
+**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret GitHub `CERTIFICAT`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat, à l'identifiant `local.task-manager` et à une version 0.9.1 ou plus (`Outils/signer.sh`) : ne changer ni l'un ni l'autre, et ne pas baisser cette version. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, et changer l'adresse du dépôt dans `Updater.swift`.
 
 ## Licence
 

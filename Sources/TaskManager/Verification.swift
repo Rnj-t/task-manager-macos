@@ -1,3 +1,4 @@
+#if ESSAIS
 import AppKit
 import Carbon.HIToolbox
 import Noyau
@@ -390,3 +391,4 @@ enum Verification {
         return reussie
     }
 }
+#endif

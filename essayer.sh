@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essaie l'app compilée : fenêtres, écrans, actions, puis désinstallation. Sur la machine de GitHub seulement.
+# Essaie l'app compilée par « ESSAIS=oui ./construire.sh » : fenêtres, écrans, actions, puis désinstallation. Sur la machine de GitHub seulement.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Réservé à GitHub Actions : ce script efface l'app installée." >&2; exit 1; }
 cd "$(dirname "$0")"
@@ -13,7 +13,7 @@ mkdir -p "$CAPTURES"
 trap 'for i in "$CAPTURES"/*.png; do [ ! -f "$i" ] || { sips -Z 1300 -s format jpeg -s formatOptions 75 "$i" --out "${i%.png}.jpg" >/dev/null; rm "$i"; }; done' EXIT
 
 rm -rf "$APP"
-ditto "dist/Task Manager.app" "$APP"
+ditto "dist/essais/Task Manager.app" "$APP"
 codesign -d -r- "$APP"
 # L'app essayée ne doit pas se remplacer par une version publiée.
 defaults write local.task-manager majAuto -bool false

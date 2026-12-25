@@ -51,6 +51,10 @@ final class Updater {
             MainActor.assumeIsolated { self?.tick() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 16) { self.tick() }
+        // La version précédente ne sert qu'au retour arrière, décidé dans les premières secondes.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+            try? FileManager.default.removeItem(at: self.folder.appendingPathComponent("precedente"))
+        }
     }
 
     private func tick() {

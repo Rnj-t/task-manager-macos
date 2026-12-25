@@ -13,7 +13,8 @@ final class Accueil {
         set { UserDefaults.standard.set(newValue, forKey: "accueilVu") }
     }
 
-    func ouvrir(etape: Int = 0) {
+    /// `renouvellement` : l'app est déjà connue, seules ses autorisations sont à redonner.
+    func ouvrir(etape: Int = 0, renouvellement: Bool = false) {
         if fenetre == nil {
             let c = ContenuAccueil()
             c.fin = { [weak self] in self?.fermer() }
@@ -21,6 +22,7 @@ final class Accueil {
             contenu = c
             minuterie = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak c] _ in c?.verifier() }
         }
+        contenu?.renouvellement = renouvellement
         contenu?.aller(etape)
         fenetre?.montrer()
     }
@@ -46,6 +48,7 @@ final class Accueil {
 
 private final class ContenuAccueil: VueRetournee {
     var fin: () -> Void = {}
+    var renouvellement = false
     private var etape = 0
     private var reussi = false
     private var etat: [Bool] = []
@@ -144,7 +147,8 @@ private final class ContenuAccueil: VueRetournee {
 
     private func consignes() {
         centrer("Choisir les apps à gérer", 26, .bold, y: 48, largeur: 560, h: 34)
-        centrer("macOS vous laisse décider quelles fenêtres Task Manager peut activer, réduire ou ranger.",
+        centrer(renouvellement ? "Pour plus de sécurité, cette version vous demande de redonner ses autorisations à Task Manager, une seule fois."
+                    : "macOS vous laisse décider quelles fenêtres Task Manager peut activer, réduire ou ranger.",
                 15, .regular, y: 90, largeur: 460, h: 46, couleur: Theme.encreDouce)
         addSubview(Pastille(.puits, rayon: 18, frame: NSRect(x: 70, y: 150, width: 480, height: 206)))
         let chemin = texte(Autorisations.cheminReglages, taille: 12, couleur: Theme.encreDouce)

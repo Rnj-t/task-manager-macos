@@ -28,6 +28,10 @@ public struct Cadre: Equatable, Sendable {
 public struct Fenetre: Equatable, Sendable {
     /// Identifiant donné par macOS. Absent pour une fenêtre réduite, connue seulement par son app.
     public var identifiant: UInt32?
+    /// Identifiant d'une fenêtre réduite, donné par son app. Il sert à la retrouver, pas à la montrer.
+    public var reference: UInt32?
+    /// Distingue deux fenêtres réduites de même titre, quand leur app ne donne pas d'identifiant.
+    public private(set) var rang = 0
     public var pid: Int32
     public var app: String
     public var titre: String?
@@ -47,6 +51,26 @@ public struct Fenetre: Equatable, Sendable {
         self.cadre = cadre
         self.reduite = reduite
         self.lieu = lieu
+    }
+
+    /// Désigne la fenêtre dans les listes : jamais deux fois la même clé.
+    public var cle: String {
+        if let identifiant { return "f\(identifiant)" }
+        if let reference { return "m\(reference)" }
+        return "r\(pid)-\(rang)-\(titre ?? "")"
+    }
+
+    /// Numérote les fenêtres que rien d'autre ne distingue.
+    public static func distinguer(_ fenetres: [Fenetre]) -> [Fenetre] {
+        var vues: [String: Int] = [:]
+        return fenetres.map { f in
+            var f = f
+            f.rang = 0
+            let cle = f.cle
+            f.rang = vues[cle, default: 0]
+            vues[cle] = f.rang + 1
+            return f
+        }
     }
 
     /// Le lieu, assez court pour une ligne : « Écran Retina intégré » devient « Retina intégré ».

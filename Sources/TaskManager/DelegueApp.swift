@@ -21,6 +21,7 @@ final class DelegueApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        let renouvelees = Autorisations.renouveler()
         panneau.surOuverture = { [weak self] in
             self?.selecteur.fermer()
             self?.accueil.panneauOuvert()
@@ -29,7 +30,7 @@ final class DelegueApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(enregistrerRaccourcis), name: Preferences.changement, object: nil)
         installerMenu()
         panneau.installer()
-        if !Accueil.dejaVu { accueil.ouvrir() }
+        if !Accueil.dejaVu { accueil.ouvrir() } else if renouvelees { accueil.ouvrir(etape: 1, renouvellement: true) }
         let maj = Updater.partage
         maj.isAutomatic = { Preferences.partagees.majAuto }
         // La pause n'est pas enregistrée : un redémarrage la lèverait.
