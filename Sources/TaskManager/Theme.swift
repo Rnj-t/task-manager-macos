@@ -33,6 +33,9 @@ enum Theme {
     static let champ = NSColor.selonMode(NSColor(white: 1, alpha: 0.5), NSColor(white: 1, alpha: 0.11))
     static let bouton = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.1), NSColor(white: 1, alpha: 0.16))
 
+    static let capsule = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.09), NSColor(white: 1, alpha: 0.14))
+    static let filetCapsule = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.14), NSColor(white: 1, alpha: 0.2))
+
     static var accent: NSColor {
         let p = Preferences.partagees
         return NSColor(code: p.teinteAuto || p.couleur.isEmpty ? "1668D9" : p.couleur)

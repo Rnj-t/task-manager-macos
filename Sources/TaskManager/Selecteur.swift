@@ -49,7 +49,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
             self.valider()
         }
         let c = ContenuSelecteur()
-        c.survol = { [weak self] i in self?.choix = i; self?.contenu?.marquer(i) }
+        c.survol = { [weak self] i in self?.choix = i; self?.contenu?.marquer(i, glisse: false) }
         c.clic = { [weak self] i in self?.choix = i; self?.valider() }
         contenu = c
         f.vitrer(c, rayon: 40, profond: true)
@@ -116,7 +116,7 @@ final class Selecteur: NSObject, NSWindowDelegate {
     private func deplacer(_ pas: Int) {
         guard let i = Selection.deplacer(choix, de: pas, nombre: montrees.count) else { return }
         choix = i
-        contenu?.marquer(i)
+        contenu?.marquer(i, glisse: true)
     }
 
     private func valider() {
@@ -250,25 +250,27 @@ private final class ContenuSelecteur: VueRetournee {
         pied.alignment = .center
         pied.frame = NSRect(x: 20, y: taille.height - 39, width: largeur - 40, height: 16)
         addSubview(pied)
-        marquer(choix)
+        marquer(choix, glisse: false)
         return taille
     }
 
-    func marquer(_ choix: Int) {
+    func marquer(_ choix: Int, glisse: Bool) {
         for (i, c) in cartes.enumerated() { c.choisie = i == choix }
-        lentille.viser(cartes.indices.contains(choix) ? cartes[choix].frame : nil, rayon: 20)
+        lentille.viser(cartes.indices.contains(choix) ? cartes[choix].frame : nil, cle: cartes.indices.contains(choix) ? cartes[choix].cle : nil, rayon: 20, glisse: glisse)
     }
 
     func poser(_ image: NSImage?, _ i: Int) { if cartes.indices.contains(i) { cartes[i].vignette.image = image } }
 }
 
 private final class CarteSelecteur: VueRetournee {
+    let cle: String
     var survol: () -> Void = {}
     var clic: () -> Void = {}
     let vignette = Vignette()
     var choisie = false { didSet { vignette.soulevee = choisie } }
 
     init(_ f: Fenetre, _ mesures: MesuresCarte, image: NSImage?, frame: NSRect) {
+        cle = f.cle
         super.init(frame: frame)
         let l = CGFloat(mesures.vignette), h = CGFloat(mesures.hauteurVignette)
         vignette.cadre = NSRect(x: 8, y: 8, width: l, height: h)

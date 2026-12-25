@@ -797,6 +797,10 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     func survolerPourEssai(_ rang: Int) {
         if contenu.cibles.indices.contains(rang) { choisir(contenu.cibles[rang].cle) }
     }
+    func deplacerPourEssai(_ pas: Int) {
+        let cles = contenu.cibles.map(\.cle)
+        if let i = Selection.deplacer(etat.chaude.flatMap { cles.firstIndex(of: $0) }, de: pas, nombre: cles.count) { choisir(cles[i], defiler: true) }
+    }
     func rangerPourEssai(_ rang: Int) {
         guard contenu.cibles.indices.contains(rang) else { return }
         choisir(contenu.cibles[rang].cle, apercu: false)

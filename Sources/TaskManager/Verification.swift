@@ -61,10 +61,14 @@ enum Verification {
         attendreQue { panneau.selectionEnPlace }
         photographier("03d-selection-recente")
         panneau.survolerPourEssai(4)
+        // Sans attendre : à la souris, la sélection ne court pas après le pointeur.
+        let immediate = panneau.selectionEnPlace
         attendre(0.03)
-        photographier("03e-selection-en-route")
-        let selection = attendreQue { panneau.selectionEnPlace }
-        print("la sélection arrive entière sur la ligne : \(selection)")
+        photographier("03e-selection-suivante")
+        panneau.deplacerPourEssai(1)
+        let glisse = !panneau.selectionEnPlace
+        let selection = attendreQue { panneau.selectionEnPlace } && immediate && glisse
+        print("la sélection s'allume sur la ligne survolée : \(immediate), et glisse au clavier : \(glisse)")
         photographier("03f-selection-arrivee")
         panneau.survolerPourEssai(2)
         attendre(2.5)

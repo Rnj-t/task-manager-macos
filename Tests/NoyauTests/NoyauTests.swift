@@ -334,3 +334,14 @@ private func version(_ etiquette: String, fichier: String = "Task-Manager.zip", 
     #expect(v.isUseful(current: 56, refused: nil) && !v.isUseful(current: 57, refused: nil) && !v.isUseful(current: 58, refused: nil))
     #expect(!v.isUseful(current: 56, refused: 57) && v.isUseful(current: 56, refused: 55))
 }
+
+@Test func lieuCourtDansUneLigne() {
+    func court(_ lieu: String?, autreBureau: Bool = false) -> String? {
+        var f = Fenetre(identifiant: 1, pid: 1, app: "Notes", titre: nil, cadre: Cadre(x: 0, y: 0, largeur: 1, hauteur: 1), lieu: lieu)
+        f.autreBureau = autreBureau
+        return f.lieuCourt
+    }
+    #expect(court("Écran Retina intégré") == "Retina intégré")
+    #expect(court("Écran externe") == "Écran externe" && court("Studio Display") == "Studio Display" && court(nil) == nil)
+    #expect(court("Écran de travail", autreBureau: true) == "Écran de travail")
+}

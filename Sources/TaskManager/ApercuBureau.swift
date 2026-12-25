@@ -22,7 +22,7 @@ final class ApercuBureau {
         if let autre = Ecrans.principal(de: cible), autre != ecran { return montrerAilleurs(cible, de: autre, sur: ecran, eviter: eviter) }
         entourer(nil)
         guard Apercus.autorises, let identifiant = cible.identifiant else {
-            afficher(VueApercu(cadre: local(cible.cadre, ecran), titre: cible.libelle, pid: cible.pid, libre: libre(ecran, eviter), lieu: cible.lieu, echelle: Preferences.partagees.echelle(sur: ecran)), ecran)
+            afficher(VueApercu(cadre: local(cible.cadre, ecran), titre: cible.libelle, pid: cible.pid, libre: libre(ecran, eviter), lieu: cible.lieu, bureau: cible.autreBureau, echelle: Preferences.partagees.echelle(sur: ecran)), ecran)
             return
         }
         Task { @MainActor in
@@ -41,7 +41,7 @@ final class ApercuBureau {
                                                   limite: aGauche ? zone.minX : zone.maxX, ecran: taille.width)
             cadre.origin.y = PlaceApercu.ramener(cadre.minY, taille: cadre.height, ecran: taille.height)
             let silhouettes = toutes.filter { $0.cle != cible.cle && !$0.reduite && !$0.autreBureau }.map { self.local($0.cadre, ecran) }
-            self.afficher(VueApercu(fond: fond.image, silhouettes: silhouettes, cadre: cadre, image: image, lieu: cible.lieu, echelle: Preferences.partagees.echelle(sur: ecran)), ecran)
+            self.afficher(VueApercu(fond: fond.image, silhouettes: silhouettes, cadre: cadre, image: image, lieu: cible.lieu, bureau: cible.autreBureau, echelle: Preferences.partagees.echelle(sur: ecran)), ecran)
         }
     }
 
@@ -164,7 +164,7 @@ final class ApercuBureau {
 private final class VueApercu: NSView {
     private(set) var couvreTout = false
 
-    init(fond: NSImage, silhouettes: [NSRect], cadre: NSRect, image: NSImage, lieu: String?, echelle: CGFloat) {
+    init(fond: NSImage, silhouettes: [NSRect], cadre: NSRect, image: NSImage, lieu: String?, bureau: Bool, echelle: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
         let base = CALayer()
@@ -188,15 +188,15 @@ private final class VueApercu: NSView {
         devant.shadowOffset = CGSize(width: 0, height: -26)
         layer?.addSublayer(devant)
         couvreTout = true
-        if let lieu { indiquer(lieu, sur: cadre, k: echelle) }
+        if let lieu { indiquer(lieu, bureau: bureau, sur: cadre, k: echelle) }
     }
 
-    init(cadre: NSRect, titre: String, pid: pid_t, libre: NSRect, lieu: String?, echelle: CGFloat) {
+    init(cadre: NSRect, titre: String, pid: pid_t, libre: NSRect, lieu: String?, bureau: Bool, echelle: CGFloat) {
         super.init(frame: .zero)
         entourer(cadre)
         let visible = cadre.intersection(libre)
         nommer(titre, pid, au: visible.isEmpty ? cadre : visible, k: echelle)
-        if let lieu { indiquer(lieu, sur: cadre, k: echelle) }
+        if let lieu { indiquer(lieu, bureau: bureau, sur: cadre, k: echelle) }
     }
 
     /// Une fenêtre d'un autre écran : son image réduite, avec le nom de l'écran dessous.
@@ -219,8 +219,7 @@ private final class VueApercu: NSView {
         } else {
             nommer(f.libelle, f.pid, au: cadre, k: echelle)
         }
-        let phrase = f.autreBureau ? lieu : lieu.hasPrefix("Écran ") ? "Sur l’é" + lieu.dropFirst() : "Sur " + lieu
-        indiquer(phrase, sur: cadre.offsetBy(dx: 0, dy: -64 * echelle), k: echelle)
+        indiquer(lieu, bureau: f.autreBureau, sur: cadre.offsetBy(dx: 0, dy: -56 * echelle), k: echelle)
     }
 
     /// L'icône et le titre, quand il n'y a pas d'image.
@@ -247,17 +246,12 @@ private final class VueApercu: NSView {
     required init?(coder: NSCoder) { nil }
 
     /// Bureau ou écran de la fenêtre, en bas au centre de son aperçu.
-    private func indiquer(_ lieu: String, sur cadre: NSRect, k: CGFloat) {
-        let champ = texte(lieu, taille: 13 * k, graisse: .semibold, couleur: .white)
-        champ.alignment = .center
-        let largeur = max(124 * k, ceil(champ.intrinsicContentSize.width) + 32 * k)
-        let etiquette = NSView(frame: NSRect(x: (cadre.midX - largeur / 2).rounded(), y: cadre.minY + 18 * k, width: largeur, height: 34 * k))
+    private func indiquer(_ lieu: String, bureau: Bool, sur cadre: NSRect, k: CGFloat) {
+        let etiquette = CapsuleLieu(lieu, bureau: bureau, surImage: true, echelle: k)
+        etiquette.frame = NSRect(x: (cadre.midX - etiquette.largeur / 2).rounded(), y: cadre.minY + 18 * k, width: etiquette.largeur, height: 26 * k)
         etiquette.wantsLayer = true
         // L'image de la fenêtre est une couche ajoutée à la main : l'étiquette doit passer devant.
         etiquette.layer?.zPosition = 10
-        etiquette.addSubview(Pastille(.teinte, rayon: 17 * k, frame: etiquette.bounds))
-        champ.frame = NSRect(x: 12 * k, y: 9 * k, width: largeur - 24 * k, height: 17 * k)
-        etiquette.addSubview(champ)
         addSubview(etiquette)
     }
 

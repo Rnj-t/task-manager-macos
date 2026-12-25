@@ -49,6 +49,13 @@ public struct Fenetre: Equatable, Sendable {
         self.lieu = lieu
     }
 
+    /// Le lieu, assez court pour une ligne : « Écran Retina intégré » devient « Retina intégré ».
+    public var lieuCourt: String? {
+        guard let lieu, !autreBureau, lieu.hasPrefix("Écran "), lieu.split(separator: " ").count > 2 else { return lieu }
+        let reste = lieu.dropFirst("Écran ".count)
+        return reste.prefix(1).uppercased() + reste.dropFirst()
+    }
+
     public var libelle: String {
         guard let titre, !titre.isEmpty else { return app }
         return titre

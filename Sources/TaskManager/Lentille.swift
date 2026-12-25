@@ -2,25 +2,22 @@ import AppKit
 import Noyau
 import QuartzCore
 
-/// La sélection : une surface bleu pâle qui glisse à plat d'un élément à l'autre, puis se soulève en arrivant.
-/// Ce sont des couches et non des dessins : elles changent de taille à chaque image sans rien redessiner ni étirer.
+/// La sélection : une surface bleu pâle sous l'élément choisi.
+/// À la souris, elle s'allume sur place et l'ancienne s'éteint derrière : rien ne court après le pointeur.
+/// Au clavier, où l'on avance d'un pas à la fois, elle glisse jusqu'au suivant.
 final class Lentille: VueRetournee {
-    private let corps = CAGradientLayer()
-    private let ombres = [CALayer(), CALayer()]
+    private var surface = SurfaceSelection()
     private let cadence = Cadence()
-    private var x = Ressort(0), y = Ressort(0), largeur = Ressort(0), hauteur = Ressort(0), presence = Ressort(0)
+    private var x = Ressort(0), y = Ressort(0), largeur = Ressort(0), hauteur = Ressort(0)
     private var but: NSRect?
+    private var cle: String?
     private var rayon: CGFloat = 12
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        for couche in ombres + [corps] { layer?.addSublayer(couche) }
-        for ombre in ombres {
-            ombre.shadowOpacity = 1
-            // Le décalage est dans la forme : son sens ne dépend pas des couches parentes.
-            ombre.shadowOffset = .zero
-        }
+        surface.isHidden = true
+        layer?.addSublayer(surface)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -32,29 +29,42 @@ final class Lentille: VueRetournee {
         peindre()
     }
 
-    /// `cadre` est exprimé dans la vue parente, que la lentille recouvre. Sans cadre, elle s'efface.
-    func viser(_ cadre: NSRect?, rayon: CGFloat) {
-        if cadre != nil { self.rayon = rayon }
-        // La liste vient peut-être d'être refaite, ou la teinte de changer.
-        guard cadre != but else { return peindre() }
-        let apparait = but == nil
+    /// `cadre` est exprimé dans la vue parente, que la lentille recouvre. Sans cadre, elle s'éteint.
+    /// `glisse` : au clavier, elle va d'un élément à l'autre au lieu de s'allumer sur place.
+    func viser(_ cadre: NSRect?, cle: String?, rayon: CGFloat, glisse: Bool) {
+        let ancienne = self.cle, avant = but
+        self.cle = cle
         but = cadre
-        if let cadre {
-            let cibles = [cadre.minX, cadre.minY, cadre.width, cadre.height].map(Double.init)
-            // Elle apparaît sur place, puis se déplace.
-            if apparait {
-                x.poser(cibles[0]); y.poser(cibles[1]); largeur.poser(cibles[2]); hauteur.poser(cibles[3])
-            } else {
-                x.cible = cibles[0]; y.cible = cibles[1]; largeur.cible = cibles[2]; hauteur.cible = cibles[3]
-            }
+        guard let cadre else {
+            if avant != nil { eteindre() }
+            return cadence.arreter()
         }
-        presence.cible = cadre == nil ? 0 : 1
+        self.rayon = rayon
+        // La liste vient peut-être d'être refaite, ou la teinte de changer.
+        if cle == ancienne, cadre == avant { return peindre() }
+        let anime = !Preferences.partagees.sansMouvement
+        if glisse, anime, avant != nil, cle != ancienne, let ecran = window?.screen ?? NSScreen.main {
+            x.cible = cadre.minX; y.cible = cadre.minY; largeur.cible = cadre.width; hauteur.cible = cadre.height
+            return cadence.lancer(sur: ecran) { [weak self] ecoule in self?.avancer(ecoule) ?? true }
+        }
+        cadence.arreter()
+        // Le même élément, déplacé dans la liste : la sélection le suit, sans effet.
+        let nouveau = cle != ancienne || avant == nil
+        if nouveau, avant != nil { eteindre() }
+        x.poser(cadre.minX); y.poser(cadre.minY); largeur.poser(cadre.width); hauteur.poser(cadre.height)
+        surface.isHidden = false
         peindre()
-        guard !Preferences.partagees.sansMouvement, let ecran = window?.screen ?? NSScreen.main else {
-            cadence.arreter()
-            return finir()
-        }
-        cadence.lancer(sur: ecran) { [weak self] ecoule in self?.avancer(ecoule) ?? true }
+        if nouveau, anime { surface.allumer() }
+    }
+
+    /// Laisse l'ancienne surface s'éteindre où elle est, et en prépare une autre.
+    private func eteindre() {
+        let ancienne = surface
+        surface = SurfaceSelection()
+        surface.isHidden = true
+        layer?.addSublayer(surface)
+        guard !Preferences.partagees.sansMouvement else { return ancienne.removeFromSuperlayer() }
+        ancienne.eteindre()
     }
 
     private func avancer(_ t: Double) -> Bool {
@@ -62,48 +72,76 @@ final class Lentille: VueRetournee {
         y.avancer(t, .selection)
         largeur.avancer(t, .selection)
         hauteur.avancer(t, .selection)
-        presence.avancer(t, ReglageRessort(0.2, 0))
-        guard [x, y, largeur, hauteur].allSatisfy({ $0.estArrive(a: 0.05) }), presence.estArrive(a: 0.004) else {
-            peindre()
-            return false
+        let arrivee = [x, y, largeur, hauteur].allSatisfy { $0.estArrive(a: 0.05) }
+        if arrivee {
+            x.poser(x.cible)
+            y.poser(y.cible)
+            largeur.poser(largeur.cible)
+            hauteur.poser(hauteur.cible)
         }
-        finir()
-        return true
-    }
-
-    private func finir() {
-        x.poser(x.cible)
-        y.poser(y.cible)
-        largeur.poser(largeur.cible)
-        hauteur.poser(hauteur.cible)
-        presence.poser(presence.cible)
         peindre()
+        return arrivee
     }
 
     private func peindre() {
-        guard let couche = layer, bounds.width > 0 else { return }
-        let visible = CGFloat(min(max(presence.valeur, 0), 1))
-        let leve = visible * (1 - CGFloat(min(1, hypot(x.vitesse, y.vitesse) / 700)))
+        guard let couche = layer, bounds.width > 0, but != nil else { return }
+        // Posée à plat pendant qu'elle glisse, elle se soulève en arrivant.
+        let leve = 1 - CGFloat(min(1, hypot(x.vitesse, y.vitesse) / 700))
         let retrait = 0.0175 * (1 - leve)
         var cadre = NSRect(x: x.valeur, y: y.valeur, width: max(largeur.valeur, 1), height: max(hauteur.valeur, 1))
         cadre = cadre.insetBy(dx: cadre.width * retrait, dy: cadre.height * retrait)
         // Agrandie, la couche compte en points de l'écran alors que la vue garde les mesures du design.
         let k = couche.bounds.width / bounds.width
         let versLeBas = couche.contentsAreFlipped()
-        func place(_ r: NSRect) -> CGRect {
-            CGRect(x: r.minX * k, y: (versLeBas ? r.minY : bounds.height - r.maxY) * k, width: r.width * k, height: r.height * k)
+        surface.peindre(cadre, rayon: rayon, leve: leve, k: k, versLeBas: versLeBas, sombre: effectiveAppearance.estSombre) { r in
+            CGRect(x: r.minX * k, y: (versLeBas ? r.minY : self.bounds.height - r.maxY) * k, width: r.width * k, height: r.height * k)
         }
-        let sombre = effectiveAppearance.estSombre, teintes = Theme.selection(sombre: sombre)
+    }
+
+    /// Place affichée, dans la vue parente. Pour les vérifications automatiques.
+    var cadreAffiche: NSRect {
+        guard let couche = layer, couche.bounds.width > 0, !surface.isHidden else { return .zero }
+        let k = bounds.width / couche.bounds.width, c = surface.corps.frame
+        return NSRect(x: c.minX * k, y: couche.contentsAreFlipped() ? c.minY * k : bounds.height - c.maxY * k, width: c.width * k, height: c.height * k)
+    }
+    var enMouvement: Bool { cadence.enCours }
+}
+
+/// La surface de la sélection et ses ombres. Ce sont des couches et non des dessins : elles changent de taille sans rien redessiner
+/// ni étirer, et le système joue seul leurs fondus, même quand l'app est occupée.
+private final class SurfaceSelection: CALayer {
+    let corps = CAGradientLayer()
+    private let ombres = [CALayer(), CALayer()]
+
+    override init() {
+        super.init()
+        for couche in ombres + [corps] { addSublayer(couche) }
+        for ombre in ombres {
+            ombre.shadowOpacity = 1
+            // Le décalage est dans la forme : son sens ne dépend pas des couches parentes.
+            ombre.shadowOffset = .zero
+        }
+    }
+
+    // Core Animation copie la couche pour l'afficher pendant une animation.
+    override init(layer: Any) { super.init(layer: layer) }
+
+    required init?(coder: NSCoder) { nil }
+
+    func peindre(_ cadre: NSRect, rayon: CGFloat, leve: CGFloat, k: CGFloat, versLeBas: Bool, sombre: Bool, place: (NSRect) -> CGRect) {
+        let teintes = Theme.selection(sombre: sombre), entier = place(cadre)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        corps.frame = place(cadre)
+        // Les sous-couches gardent les coordonnées de la vue, et l'ensemble grandit depuis son centre.
+        bounds = entier
+        position = CGPoint(x: entier.midX, y: entier.midY)
+        corps.frame = entier
         corps.cornerRadius = min(rayon, cadre.height / 2) * k
         corps.colors = [teintes.haut.cgColor, teintes.bas.cgColor]
         corps.startPoint = CGPoint(x: 0.5, y: versLeBas ? 0 : 1)
         corps.endPoint = CGPoint(x: 0.5, y: versLeBas ? 1 : 0)
         corps.borderWidth = 0.5 * k
         corps.borderColor = (sombre ? NSColor(white: 1, alpha: 0.16) : Theme.accent.withAlphaComponent(0.12)).cgColor
-        corps.opacity = Float(visible)
         let portees = [
             Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.12, 0.25)),
             Ombre(bas: 8, flou: 18, retrait: 8, couleur: Ombre.teinte(sombre, 0.4, 0.6)),
@@ -114,18 +152,36 @@ final class Lentille: VueRetournee {
             ombre.shadowPath = CGPath(roundedRect: forme, cornerWidth: r, cornerHeight: r, transform: nil)
             ombre.shadowRadius = o.flou * k / 2
             ombre.shadowColor = o.couleur.cgColor
-            ombre.opacity = Float(visible * (0.15 + 0.85 * leve))
+            ombre.opacity = Float(0.15 + 0.85 * leve)
         }
         CATransaction.commit()
     }
 
-    /// Place affichée, dans la vue parente. Pour les vérifications automatiques.
-    var cadreAffiche: NSRect {
-        guard let couche = layer, couche.bounds.width > 0 else { return .zero }
-        let k = bounds.width / couche.bounds.width, c = corps.frame
-        return NSRect(x: c.minX * k, y: couche.contentsAreFlipped() ? c.minY * k : bounds.height - c.maxY * k, width: c.width * k, height: c.height * k)
+    /// Pleine dès la première image, elle finit seulement de se poser.
+    func allumer() {
+        let a = CASpringAnimation(perceptualDuration: ReglageRessort.allumage.duree, bounce: CGFloat(ReglageRessort.allumage.rebond))
+        a.keyPath = "transform.scale"
+        a.fromValue = 0.97
+        a.toValue = 1
+        a.duration = a.settlingDuration
+        add(a, forKey: "allumage")
     }
-    var enMouvement: Bool { cadence.enCours }
+
+    func eteindre() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [self] in removeFromSuperlayer() }
+        for (cle, fin) in [("opacity", 0.0), ("transform.scale", 0.97)] {
+            let a = CABasicAnimation(keyPath: cle)
+            a.fromValue = 1
+            a.toValue = fin
+            a.duration = 0.14
+            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            add(a, forKey: "extinction-" + cle)
+        }
+        opacity = 0
+        CATransaction.commit()
+    }
 }
 
 /// Image d'une fenêtre, cadrée comme une photo : elle remplit la vignette, le haut reste visible.

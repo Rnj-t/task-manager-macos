@@ -339,13 +339,14 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
 
     // MARK: Mises à jour légères
 
+    /// `defiler` : le choix vient du clavier. La liste le garde visible, et la sélection glisse jusqu'à lui.
     func marquer(chaude: String?, aConfirmer: String?, defiler: Bool) {
         for (cle, vue) in vues { vue.marquer(chaude: cle == chaude, aConfirmer: cle == aConfirmer) }
         filets.forEach { $0.marquer(chaude: chaude, anime: !Preferences.partagees.sansMouvement) }
         let vue = chaude.flatMap { vues[$0] }
         // Autour d'une vignette récente, la sélection déborde un peu.
         lentille.viser(vue.map { $0 is CarteRecente ? NSRect(x: $0.frame.minX - 7, y: $0.frame.minY - 7, width: $0.frame.width + 14, height: $0.frame.height + 13) : $0.frame },
-                       rayon: vue is CarteRecente ? 18 : 18 - CGFloat(mesures.marge))
+                       cle: chaude, rayon: vue is CarteRecente ? 18 : 18 - CGFloat(mesures.marge), glisse: defiler)
         guard defiler, let vue else { return }
         // La ligne choisie reste entre les deux fondus.
         liste.scrollToVisible(defilement.layer?.mask == nil ? vue.frame : vue.frame.insetBy(dx: 0, dy: -Self.fondu))
@@ -417,7 +418,7 @@ class VueCible: VueRetournee {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Aller à \(fenetre.libelle), \(fenetre.app)")
+        setAccessibilityLabel("Aller à \(fenetre.libelle), \(fenetre.app)" + (fenetre.lieu.map { ", " + $0 } ?? ""))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -474,6 +475,8 @@ final class LigneFenetre: VueCible {
     private let detail: NSTextField
     /// Sans en-tête de groupe, l'app est nommée sous le titre, avec sa petite icône.
     private let petiteIcone: NSImageView?
+    /// L'écran ou le bureau, quand la fenêtre n'est pas sous les yeux. Au survol, elle prend la place du nom de l'app.
+    private let capsule: CapsuleLieu?
     private let numero: NSTextField
     private let avecApercu: Bool
     private let deuxLignes: Bool
@@ -485,10 +488,9 @@ final class LigneFenetre: VueCible {
         self.avecApercu = avecApercu
         self.deuxLignes = deuxLignes
         titre = texte(fenetre.libelle, taille: 14, graisse: .medium)
-        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : fenetre.lieu ?? (active ? "active" : nil)
-        // Le lieu d'abord : au survol, la fin du texte passe sous les boutons.
-        let ailleurs = etat != nil && etat == fenetre.lieu
-        let mot = seule ? (ailleurs ? [etat, fenetre.app] : [fenetre.app, etat]).compactMap { $0 }.joined(separator: ", ") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
+        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : fenetre.lieu == nil && active ? "active" : nil
+        capsule = etat == nil ? fenetre.lieuCourt.map { CapsuleLieu($0, bureau: fenetre.autreBureau) } : nil
+        let mot = seule ? [fenetre.app, etat].compactMap { $0 }.joined(separator: ", ") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
         detail = texte(mot, taille: 12, couleur: Theme.encreDouce)
         petiteIcone = seule ? NSImageView() : nil
         petiteIcone?.image = icone
@@ -509,6 +511,7 @@ final class LigneFenetre: VueCible {
         if let petiteIcone { textes.addSubview(petiteIcone) }
         for vue in [textes, numero] as [NSView] { addSubview(vue) }
         if avecApercu { addSubview(vignette) }
+        if let capsule { addSubview(capsule) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -535,7 +538,9 @@ final class LigneFenetre: VueCible {
         boutons.forEach { $0.isHidden = !chaude || aConfirmer }
         confirmation.forEach { $0.isHidden = !chaude || !aConfirmer }
 
-        estomper(jusqua: !chaude ? nil : bounds.width - (aConfirmer ? 156 : 126))
+        let fin = chaude ? bounds.width - (aConfirmer ? 156 : 126) : nil
+        estomper(jusqua: fin)
+        placerCapsule(jusqua: fin)
     }
 
     /// Les textes disparaissent avant `x`, là où commencent les boutons.
@@ -556,18 +561,30 @@ final class LigneFenetre: VueCible {
         CATransaction.commit()
     }
 
+    /// Sous le titre, après le nom de l'app. Elle reste entière : au survol, le nom lui laisse la place, et l'icône suffit.
+    private func placerCapsule(jusqua x: CGFloat?) {
+        guard let capsule else { return }
+        let retrait: CGFloat = petiteIcone == nil ? 0 : 22, place = (x.map { $0 - 6 } ?? textes.frame.maxX) - textes.frame.minX - retrait
+        let voulue = min(capsule.largeur, max(place, 0))
+        let nom = detail.stringValue.isEmpty ? 0 : min(ceil(detail.intrinsicContentSize.width), max(place - voulue - 6, 0))
+        detail.isHidden = x != nil
+        detail.frame.size.width = nom
+        capsule.frame = NSRect(x: textes.frame.minX + retrait + (x != nil || nom == 0 ? 0 : nom + 6), y: titre.frame.maxY + 1, width: voulue, height: CapsuleLieu.hauteur)
+    }
+
     private func disposerTextes() {
         let gauche = Self.debutTitre(hauteur: bounds.height, avecApercu: avecApercu)
         let largeur = max(bounds.width - gauche - 42, 20)
         textes.frame = NSRect(x: gauche, y: 0, width: largeur, height: bounds.height)
         let voulue = deuxLignes ? titre.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: largeur, height: 1000)).height ?? 18 : 18
         let hauteurTitre = min(max(ceil(voulue), 18), 36)
-        let hauteurDetail: CGFloat = detail.stringValue.isEmpty ? 0 : 17
+        let hauteurDetail: CGFloat = capsule != nil ? 1 + CapsuleLieu.hauteur : detail.stringValue.isEmpty ? 0 : 17
         let y = ((bounds.height - hauteurTitre - hauteurDetail) / 2).rounded()
         titre.frame = NSRect(x: 0, y: y, width: largeur, height: hauteurTitre)
         let retrait: CGFloat = petiteIcone == nil ? 0 : 22
-        petiteIcone?.frame = NSRect(x: 0, y: y + hauteurTitre, width: 17, height: 17)
-        detail.frame = NSRect(x: retrait, y: y + hauteurTitre + 1, width: max(largeur - retrait, 10), height: 16)
+        let ligne = y + hauteurTitre + (capsule == nil ? 0 : 1)
+        petiteIcone?.frame = NSRect(x: 0, y: ligne, width: 17, height: 17)
+        detail.frame = NSRect(x: retrait, y: ligne + 1, width: max(largeur - retrait, 10), height: 16)
     }
 
     private func creerBoutons() {
