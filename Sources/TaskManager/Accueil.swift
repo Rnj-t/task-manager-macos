@@ -131,7 +131,7 @@ private final class ContenuAccueil: VueRetournee {
             let nom = texte("Task Manager", taille: 15, graisse: .semibold)
             nom.frame = NSRect(x: 140, y: 304, width: 200, height: 20)
             addSubview(nom)
-            let inter = Interrupteur(oui, description: "Enregistrement de l’écran") { [weak self] _ in
+            let inter = InterrupteurMac(oui, description: "Enregistrement de l’écran") { [weak self] _ in
                 Apercus.demander()
                 self?.dessiner()
             }
@@ -202,14 +202,14 @@ private final class ContenuAccueil: VueRetournee {
     private func navigation(_ suite: String, _ action: @escaping () -> Void) {
         let y = Self.h - 28 - 42
         if etape > 0 {
-            addSubview(BoutonVerre(frame: NSRect(x: 56, y: y, width: 96, height: 40), variante: .clair, titre: "Retour", description: "Étape précédente") { [weak self] in
+            addSubview(BoutonMac(frame: NSRect(x: 56, y: y, width: 96, height: 40), titre: "Retour", description: "Étape précédente") { [weak self] in
                 self.map { $0.aller($0.etape - 1) }
             })
         }
         addSubview(Points(etape, frame: NSRect(x: Self.l / 2 - 35, y: y + 16, width: 70, height: 8)))
         let l: CGFloat = suite == "Ouvrir Réglages" ? 144 : 128
-        addSubview(BoutonVerre(frame: NSRect(x: Self.l - 56 - l, y: y, width: l, height: 40), variante: .teinte, titre: suite, couleur: .white,
-                               description: suite, action: action))
+        addSubview(BoutonMac(frame: NSRect(x: Self.l - 56 - l, y: y, width: l, height: 40), titre: suite, principal: true,
+                             description: suite, action: action))
     }
 }
 

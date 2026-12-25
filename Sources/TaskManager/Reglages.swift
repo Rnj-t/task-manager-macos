@@ -186,11 +186,21 @@ private final class ContenuReglages: VueRetournee {
 
     func preferencesChangees() {
         // Le curseur de teinte se met à jour seul : reconstruire la page couperait le glissement.
-        if rubrique != .apparence { dessinerPage() } else { interAuto?.state = prefs.teinteAuto ? .on : .off }
+        if rubrique != .apparence { redessinerBientot() } else { interAuto?.state = prefs.teinteAuto ? .on : .off }
         colonne.subviews.forEach { $0.subviews.forEach { $0.needsDisplay = true } }
     }
 
-    private weak var interAuto: Interrupteur?
+    private var travail: DispatchWorkItem?
+
+    /// Laisse d'abord le contrôle touché finir son animation : la page refaite en montre un neuf.
+    private func redessinerBientot() {
+        travail?.cancel()
+        let t = DispatchWorkItem { [weak self] in self?.dessinerPage() }
+        travail = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: t)
+    }
+
+    private weak var interAuto: InterrupteurMac?
 
     func majChangee() { if rubrique == .general { dessinerPage() } }
 
@@ -218,6 +228,7 @@ private final class ContenuReglages: VueRetournee {
     // MARK: Pages
 
     private func dessinerPage() {
+        travail?.cancel()
         page.subviews.forEach { $0.removeFromSuperview() }
         let titre = texte(rubrique.nom, taille: 22, graisse: .bold)
         titre.frame = NSRect(x: 0, y: 22, width: Self.utile, height: 28)
@@ -270,32 +281,32 @@ private final class ContenuReglages: VueRetournee {
     }
 
     private func general() {
-        ligne("Ouvrir à la connexion", controle: Interrupteur(OuvertureAuDemarrage.active, description: "Ouvrir à la connexion") { [weak self] oui in
+        ligne("Ouvrir à la connexion", controle: InterrupteurMac(OuvertureAuDemarrage.active, description: "Ouvrir à la connexion") { [weak self] oui in
             if let erreur = OuvertureAuDemarrage.regler(oui) {
                 Reglages.avertir("L'ouverture au démarrage n'a pas pu être modifiée.", erreur)
             }
-            self?.dessinerPage()
+            self?.redessinerBientot()
         })
         choixEcran()
         let reel = Ecrans.place()?.bord ?? prefs.cote
         let occupe = reel == prefs.cote ? "" : prefs.cote == .gauche && Bureaux.stageManager ? "Stage Manager occupe la gauche : le panneau est à droite"
             : "Ce côté est pris : le panneau est à \(reel == .gauche ? "gauche" : "droite")"
-        ligne("Bord de l’écran", occupe, controle: SegmentsVerre(["Gauche", "Droite"], choisi: prefs.cote == .gauche ? 0 : 1, description: "Bord de l’écran") {
+        ligne("Bord de l’écran", occupe, controle: SegmentsMac(["Gauche", "Droite"], choisi: prefs.cote == .gauche ? 0 : 1, description: "Bord de l’écran") {
             [prefs] in prefs.cote = $0 == 0 ? .gauche : .droite
         })
         ligne("Poussée pour ouvrir", prefs.reglette.auSurvol ? "Sans effet : le survol suffit" : "",
-              controle: SegmentsVerre(["Légère", "Moyenne", "Ferme"], choisi: prefs.poussee, description: "Poussée pour ouvrir") { [prefs] in prefs.poussee = $0 })
+              controle: SegmentsMac(["Légère", "Moyenne", "Ferme"], choisi: prefs.poussee, description: "Poussée pour ouvrir") { [prefs] in prefs.poussee = $0 })
         let notes: [Reglette: String] = [
             .efface: "Un trait fin sous une fenêtre", .toujours: "Toujours au premier plan",
             .bord: "Le bord du panneau dépasse", .cachee: "Rien à l’écran, survolez le bord",
         ]
-        ligne("Réglette", notes[prefs.reglette] ?? "", controle: SegmentsVerre(
+        ligne("Réglette", notes[prefs.reglette] ?? "", controle: SegmentsMac(
             ["S’efface", "Visible", "Bord", "Cachée"], choisi: Reglette.allCases.firstIndex(of: prefs.reglette) ?? 2, description: "Réglette"
         ) { [prefs] in prefs.reglette = Reglette.allCases[$0] })
-        ligne("Confirmer avant de fermer une fenêtre", controle: Interrupteur(prefs.confirmerFermeture, description: "Confirmer avant de fermer une fenêtre") {
+        ligne("Confirmer avant de fermer une fenêtre", controle: InterrupteurMac(prefs.confirmerFermeture, description: "Confirmer avant de fermer une fenêtre") {
             [prefs] in prefs.confirmerFermeture = $0
         })
-        ligne("Déplacer le curseur", "Vers la fenêtre choisie, en son centre", controle: SegmentsVerre(
+        ligne("Déplacer le curseur", "Vers la fenêtre choisie, en son centre", controle: SegmentsMac(
             ["Jamais", "Autre écran", "Toujours"], choisi: SuiviCurseur.allCases.firstIndex(of: prefs.suiviCurseur) ?? 1,
             description: "Déplacer le curseur vers la fenêtre choisie"
         ) { [prefs] in prefs.suiviCurseur = SuiviCurseur.allCases[$0] })
@@ -303,8 +314,8 @@ private final class ContenuReglages: VueRetournee {
         let version = texte("Task Manager \(Updater.version) (\(Updater.build))", taille: 12.5, couleur: Theme.encreDouce)
         version.frame = NSRect(x: 0, y: 491, width: 200, height: 17)
         page.addSubview(version)
-        page.addSubview(BoutonVerre(frame: NSRect(x: Self.utile - 128, y: 482, width: 128, height: 34), variante: .clair, titre: "Désinstaller…",
-                                    couleur: .selonMode(Theme.danger, NSColor(code: "FF9C9F")), description: "Désinstaller Task Manager") {
+        page.addSubview(BoutonMac(frame: NSRect(x: Self.utile - 128, y: 482, width: 128, height: 34), titre: "Désinstaller…", destructif: true,
+                                  description: "Désinstaller Task Manager") {
             Reglages.desinstaller()
         })
     }
@@ -320,12 +331,12 @@ private final class ContenuReglages: VueRetournee {
         case .ready(let version): note = "Version \(version) prête à installer"; bouton = ("Installer", { maj.install() })
         case .failed(let message): note = message
         }
-        ligne("Mises à jour automatiques", note, controle: Interrupteur(prefs.majAuto, description: "Mises à jour automatiques") {
+        ligne("Mises à jour automatiques", note, controle: InterrupteurMac(prefs.majAuto, description: "Mises à jour automatiques") {
             [prefs] in prefs.majAuto = $0
         })
         if let bouton {
-            page.addSubview(BoutonVerre(frame: NSRect(x: Self.utile - 128 - 10 - 116, y: 482, width: 116, height: 34), variante: .clair, titre: bouton.titre,
-                                        description: "\(bouton.titre) la mise à jour", action: bouton.action))
+            page.addSubview(BoutonMac(frame: NSRect(x: Self.utile - 128 - 10 - 116, y: 482, width: 116, height: 34), titre: bouton.titre,
+                                      description: "\(bouton.titre) la mise à jour", action: bouton.action))
         }
     }
 
@@ -369,21 +380,21 @@ private final class ContenuReglages: VueRetournee {
         page.addSubview(controle)
         y += 160
         page.addSubview(Trait(frame: NSRect(x: 0, y: y - 1, width: Self.utile, height: 1)))
-        let auto = Interrupteur(prefs.teinteAuto, description: "Teinte d’origine") { [prefs] in prefs.teinteAuto = $0 }
+        let auto = InterrupteurMac(prefs.teinteAuto, description: "Teinte d’origine") { [prefs] in prefs.teinteAuto = $0 }
         interAuto = auto
         ligne("Suivre le réglage de macOS", controle: auto)
         ligne("Animations", "Toujours sobres si macOS réduit les animations",
-              controle: SegmentsVerre(["Normales", "Sobres"], choisi: prefs.animationsSobres ? 1 : 0, description: "Animations") { [prefs] in
+              controle: SegmentsMac(["Normales", "Sobres"], choisi: prefs.animationsSobres ? 1 : 0, description: "Animations") { [prefs] in
             prefs.animationsSobres = $0 == 1
         })
     }
 
     private func taille() {
-        ligne("Même taille sur tous les écrans", controle: Interrupteur(!prefs.tailleParEcran, description: "Même taille sur tous les écrans") {
+        ligne("Même taille sur tous les écrans", controle: InterrupteurMac(!prefs.tailleParEcran, description: "Même taille sur tous les écrans") {
             [prefs] in prefs.tailleParEcran = !$0
         })
         func choix(_ titre: String, _ note: String, _ valeur: Int, _ action: @escaping (Int) -> Void) {
-            ligne(titre, note, controle: SegmentsVerre(
+            ligne(titre, note, controle: SegmentsMac(
                 Taille.choix.map { "\($0) %" }, choisi: Taille.choix.firstIndex(of: valeur) ?? 0, description: "Taille, \(titre)"
             ) { action(Taille.choix[$0]) })
         }
@@ -449,7 +460,7 @@ private final class ContenuReglages: VueRetournee {
         let debut = y
         y = 0
         for (app, identifiant, _) in Autorisations.appsOuvertes() {
-            ligne(app.localizedName ?? identifiant, icone: app.icon, controle: Interrupteur(
+            ligne(app.localizedName ?? identifiant, icone: app.icon, controle: InterrupteurMac(
                 !prefs.appsIgnorees.contains(identifiant), description: app.localizedName ?? identifiant
             ) { [prefs] oui in
                 var i = prefs.appsIgnorees
@@ -575,7 +586,7 @@ private final class EntreeMenu: NSButton {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     override func draw(_ dirtyRect: NSRect) {
-        if choisie { Pastille.dessiner(.teinte, dans: bounds, rayon: 12, retourne: isFlipped, apparence: effectiveAppearance) }
+        if choisie { Pastille.dessiner(.teinte, dans: bounds, rayon: 12, apparence: effectiveAppearance) }
     }
 
     @objc private func presser() { agir() }
@@ -601,7 +612,7 @@ private final class BoutonTouche: NSButton {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        Pastille.dessiner(actif ? .blanche : .puits, dans: bounds, rayon: 11, retourne: isFlipped, apparence: effectiveAppearance)
+        Pastille.dessiner(actif ? .blanche : .puits, dans: bounds, rayon: 11, apparence: effectiveAppearance)
         (actif ? Theme.accent : Theme.trait).setStroke()
         let p = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)
         p.lineWidth = actif ? 2 : 1

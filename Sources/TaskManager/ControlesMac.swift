@@ -1,0 +1,123 @@
+import AppKit
+
+// Les contrôles de macOS, avec leur verre et leurs animations. L'app n'en dessine ni la forme ni les couleurs :
+// ils suivent ainsi les réglages de contraste et de transparence, et les prochaines versions du système.
+
+/// Bouton de macOS, rond pour une icône et en capsule pour un texte.
+final class BoutonMac: NSButton {
+    private let agir: () -> Void
+
+    /// `principal` : le bouton conseillé, dans la couleur de l'app.
+    init(frame: NSRect, titre: String = "", icone: String? = nil, principal: Bool = false, destructif: Bool = false, description: String,
+         action agir: @escaping () -> Void) {
+        self.agir = agir
+        super.init(frame: frame)
+        title = titre
+        font = .systemFont(ofSize: 13, weight: .semibold)
+        image = icone.flatMap { symbole($0, taille: 12, graisse: .semibold) }
+        imagePosition = icone == nil ? .noImage : .imageOnly
+        // Ce style prend la hauteur demandée, les autres ont la leur.
+        bezelStyle = .flexiblePush
+        borderShape = icone == nil ? .capsule : .circle
+        if principal {
+            bezelColor = Theme.accent
+            tintProminence = .primary
+        }
+        hasDestructiveAction = destructif
+        target = self
+        action = #selector(presser)
+        setAccessibilityLabel(description)
+        toolTip = icone == nil ? nil : description
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    @objc private func presser() { agir() }
+}
+
+/// Interrupteur de macOS, pour les fenêtres ordinaires. Dans le panneau, voir `Interrupteur`.
+final class InterrupteurMac: NSSwitch {
+    private let agir: (Bool) -> Void
+
+    init(_ allume: Bool, description: String, action agir: @escaping (Bool) -> Void) {
+        self.agir = agir
+        super.init(frame: .zero)
+        state = allume ? .on : .off
+        setFrameSize(intrinsicContentSize)
+        target = self
+        action = #selector(changer)
+        setAccessibilityLabel(description)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    @objc private func changer() { agir(state == .on) }
+}
+
+/// Choix entre quelques réponses.
+final class SegmentsMac: NSSegmentedControl {
+    private let agir: (Int) -> Void
+
+    /// Sans `largeur`, chaque réponse prend la place de son texte.
+    init(_ titres: [String], choisi: Int, largeur: CGFloat? = nil, description: String, action agir: @escaping (Int) -> Void) {
+        self.agir = agir
+        super.init(frame: .zero)
+        let police = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        segmentCount = titres.count
+        trackingMode = .selectOne
+        controlSize = .large
+        borderShape = .capsule
+        font = police
+        var total: CGFloat = 6
+        for (i, titre) in titres.enumerated() {
+            let l = largeur.map { ($0 - 6) / CGFloat(titres.count) } ?? ceil((titre as NSString).size(withAttributes: [.font: police]).width) + 26
+            setLabel(titre, forSegment: i)
+            setWidth(l, forSegment: i)
+            total += l
+        }
+        segmentDistribution = .fillProportionally
+        selectedSegment = choisi
+        setFrameSize(NSSize(width: total, height: intrinsicContentSize.height))
+        target = self
+        action = #selector(choisir)
+        setAccessibilityLabel(description)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    @objc private func choisir() { agir(selectedSegment) }
+}
+
+/// Curseur de macOS, de 0 à 100.
+final class CurseurMac: NSSlider {
+    private let agir: (Int) -> Void
+
+    init(frame: NSRect, valeur: Int, description: String, action agir: @escaping (Int) -> Void) {
+        self.agir = agir
+        super.init(frame: frame)
+        minValue = 0
+        maxValue = 100
+        isContinuous = true
+        target = self
+        action = #selector(glisser)
+        setAccessibilityLabel(description)
+        montrer(valeur)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func montrer(_ valeur: Int) {
+        trackFillColor = Theme.accent
+        if Int(doubleValue.rounded()) != valeur { doubleValue = Double(valeur) }
+    }
+
+    @objc private func glisser() { agir(Int(doubleValue.rounded())) }
+}

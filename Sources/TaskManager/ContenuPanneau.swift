@@ -29,10 +29,9 @@ struct EtatPanneau {
 }
 
 /// L'intérieur du panneau : recherche, fenêtres récentes, puis toutes les fenêtres par app.
-final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
+final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     weak var actions: ActionsPanneau?
-    let champ = NSTextField()
-    private let recherche = VueRetournee()
+    let champ = NSSearchField()
     /// Choix du bureau : il reste en place quand la liste défile.
     private let corps = VueRetournee()
     private let liste = VueRetournee()
@@ -52,8 +51,10 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
     private var filets: [Filet] = []
     private var entree: (debut: CFTimeInterval, sens: CGFloat)?
 
-    private let fondRecherche = Pastille(.champ, rayon: 21)
-    private lazy var goutte = BoutonVerre(frame: .zero, variante: .champ, icone: "drop.halffull", description: "Régler le verre") {
+    private var portee: SegmentsMac?
+    /// Recherche affichée.
+    private var saisie = ""
+    private lazy var goutte = BoutonMac(frame: .zero, icone: "drop.halffull", description: "Régler le verre") {
         [weak self] in self?.actions?.reglerVerre()
     }
     private var mesures = Disposition.mesurer([], avecRecentes: false, avecBureaux: false, avecApercus: true, dans: Place(largeur: 0, hauteur: 0))
@@ -67,41 +68,34 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
         defilement.hasVerticalScroller = false
         defilement.verticalScrollElasticity = .automatic
         defilement.wantsLayer = true
-        for vue in [defilement, recherche, goutte, corps, pied] { addSubview(vue) }
+        for vue in [defilement, champ, goutte, corps, pied] { addSubview(vue) }
     }
 
     required init?(coder: NSCoder) { nil }
 
     private func construireRecherche() {
-        recherche.addSubview(fondRecherche)
-        let loupe = NSImageView(frame: NSRect(x: 16, y: 13, width: 16, height: 16))
-        loupe.image = symbole("magnifyingglass", taille: 13)
-        loupe.contentTintColor = Theme.encreDouce
-        recherche.addSubview(loupe)
-        champ.isBordered = false
-        champ.drawsBackground = false
+        champ.controlSize = .extraLarge
         champ.focusRingType = .none
         champ.font = .systemFont(ofSize: 15)
-        champ.textColor = Theme.encre
-        champ.placeholderAttributedString = NSAttributedString(string: "Rechercher une fenêtre", attributes: [
-            .font: NSFont.systemFont(ofSize: 15), .foregroundColor: Theme.encreDouce,
-        ])
-        champ.cell?.usesSingleLineMode = true
-        champ.cell?.isScrollable = true
+        champ.placeholderString = "Rechercher une fenêtre"
         champ.delegate = self
+        // Le bouton d'effacement n'est pas une frappe : il prévient par l'action.
+        champ.target = self
+        champ.action = #selector(effacer)
         champ.setAccessibilityLabel("Rechercher une fenêtre")
-        recherche.addSubview(champ)
         disposerRecherche()
     }
 
     /// Le réglage du verre est à côté de la recherche : la liste garde toute la hauteur.
     private func disposerRecherche() {
         let h = CGFloat(Disposition.recherche)
-        recherche.frame = NSRect(x: Self.bord, y: Self.bord, width: utile - h - 10, height: h)
-        fondRecherche.frame = recherche.bounds
-        champ.frame = NSRect(x: 41, y: 11, width: recherche.bounds.width - 57, height: 20)
+        // Le champ de macOS a sa propre hauteur : il se centre à côté du bouton.
+        let naturelle = min(champ.intrinsicContentSize.height, h)
+        champ.frame = NSRect(x: Self.bord, y: Self.bord + ((h - naturelle) / 2).rounded(), width: utile - h - 10, height: naturelle)
         goutte.frame = NSRect(x: Self.bord + utile - h, y: Self.bord, width: h, height: h)
     }
+
+    @objc private func effacer() { if champ.stringValue.isEmpty, !saisie.isEmpty { actions?.saisir("") } }
 
     func controlTextDidChange(_ notification: Notification) { actions?.saisir(champ.stringValue) }
 
@@ -134,13 +128,13 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
 
     func montrer(_ etat: EtatPanneau, _ mesures: MesuresPanneau, numeros: Numeros, apercus: Apercus) {
         self.mesures = mesures
+        saisie = etat.saisie
         disposerRecherche()
         let (groupes, dernieres) = Self.plan(etat, numeros)
         let recentes = mesures.avecRecentes ? dernieres : []
         var m = mesures
         m.avecRecentes = !recentes.isEmpty
         let plan = Disposition.planifier(groupes, m)
-        corps.subviews.forEach { $0.removeFromSuperview() }
         liste.subviews.forEach { $0.removeFromSuperview() }
         cibles = []
         vues = [:]
@@ -149,9 +143,19 @@ final class ContenuPanneau: VueRetournee, NSTextFieldDelegate {
 
         let avecBureaux = etat.plusieursLieux && !Self.cherche(etat)
         if avecBureaux {
-            corps.addSubview(SegmentsVerre(["Partout", "Ce bureau"], choisi: etat.iciSeulement ? 1 : 0, largeur: utile, description: "Fenêtres à montrer") {
-                [weak self] in self?.actions?.limiterAuBureau($0 == 1)
-            })
+            // Gardé d'une fois sur l'autre : refait à chaque choix, il n'aurait pas le temps de glisser.
+            let choix = portee.flatMap { $0.frame.width == utile ? $0 : nil }
+                ?? SegmentsMac(["Partout", "Ce bureau"], choisi: 0, largeur: utile, description: "Fenêtres à montrer") {
+                    [weak self] in self?.actions?.limiterAuBureau($0 == 1)
+                }
+            if choix !== portee { portee?.removeFromSuperview() }
+            portee = choix
+            if choix.superview == nil { corps.addSubview(choix) }
+            choix.setFrameOrigin(NSPoint(x: 0, y: ((34 - choix.frame.height) / 2).rounded()))
+            let voulu = etat.iciSeulement ? 1 : 0
+            if choix.selectedSegment != voulu { choix.selectedSegment = voulu }
+        } else {
+            portee?.removeFromSuperview()
         }
         corps.frame = NSRect(x: Self.bord, y: CGFloat(Disposition.entete), width: utile, height: avecBureaux ? CGFloat(Disposition.bureaux) : 0)
 
@@ -587,8 +591,7 @@ final class LigneFenetre: VueCible {
         let y = (bounds.height - 30) / 2
         let f = fenetre
         func bouton(_ x: CGFloat, _ icone: String, _ description: String, _ action: @escaping () -> Void) {
-            let b = BoutonVerre(frame: NSRect(x: bounds.width - x, y: y, width: 30, height: 30), variante: .bouton, icone: icone,
-                                description: description, action: action)
+            let b = BoutonMac(frame: NSRect(x: bounds.width - x, y: y, width: 30, height: 30), icone: icone, description: description, action: action)
             boutons.append(b)
             addSubview(b)
         }

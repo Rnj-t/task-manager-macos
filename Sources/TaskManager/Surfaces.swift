@@ -53,6 +53,8 @@ class Flottante: NSPanel {
         let verre = Verre(rayon: rayon, contenu: contenu, echelle: echelle)
         let fond = NSView()
         if profond {
+            // Le verre répond au pointeur, comme celui des contrôles de macOS.
+            verre.effectIsInteractive = true
             let o = OmbrePlaque(verre)
             fond.addSubview(o)
             ombre = o
@@ -181,8 +183,7 @@ final class Message {
         let champ = texte(phrase, taille: 14, graisse: .medium)
         champ.frame = NSRect(x: 20, y: 17, width: 306, height: 18)
         contenu.addSubview(champ)
-        contenu.addSubview(BoutonVerre(frame: NSRect(x: 340, y: 8, width: 92, height: 36), variante: .teinte, titre: bouton,
-                                       couleur: .white, description: bouton) { [weak self] in
+        contenu.addSubview(BoutonMac(frame: NSRect(x: 340, y: 8, width: 92, height: 36), titre: bouton, principal: true, description: bouton) { [weak self] in
             self?.cacher()
             action()
         })
