@@ -47,7 +47,7 @@ L'app utilise quelques fonctions privées de macOS pour connaître les bureaux e
 
 Chaque pull request est testée, compilée et essayée par GitHub. Chaque envoi sur `main` publie en plus une version numérotée, comme `v0.7.0-57`, que les apps installées récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
 
-**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret GitHub `CERTIFICAT`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat et à l'identifiant `local.task-manager` : ne changer ni l'un ni l'autre. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, et changer l'adresse du dépôt dans `Updater.swift`.
+**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret GitHub `CERTIFICAT`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat, à l'identifiant `local.task-manager` et à une version 0.9.1 ou plus (`Outils/signer.sh`) : ne changer ni l'un ni l'autre, et ne pas baisser cette version. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, et changer l'adresse du dépôt dans `Updater.swift`.
 
 ## Licence
 

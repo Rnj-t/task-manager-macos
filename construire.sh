@@ -31,11 +31,8 @@ icones="$(mktemp -d)/Icone.iconset"
 iconutil -c icns "$icones" -o "$app/Contents/Resources/Icone.icns"
 
 # SIGNATURE : empreinte SHA-1 du certificat à utiliser. Sans elle, l'app ne se met pas à jour seule.
-# La règle est écrite en clair : macOS rattache les autorisations à cet identifiant et à ce certificat.
 if [ -n "${SIGNATURE:-}" ]; then
-  codesign --force --options runtime --sign "$SIGNATURE" --identifier local.task-manager \
-    -r="designated => identifier \"local.task-manager\" and certificate leaf = H\"$SIGNATURE\"" "$app"
-  codesign --verify --strict -R="identifier \"local.task-manager\" and certificate leaf = H\"$SIGNATURE\"" "$app"
+  Outils/signer.sh "$app"
 else
   codesign --force --options runtime --sign - "$app"
   echo "Sans certificat : les autorisations macOS seront à redonner à chaque compilation."

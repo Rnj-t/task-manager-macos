@@ -45,6 +45,28 @@ enum Autorisations {
         return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 
+    /// Une seule fois : macOS garde avec chaque autorisation la signature de l'app qui l'a reçue. Celles d'avant la 0.9.1
+    /// acceptent toutes les versions : on les efface, pour les redonner à celle-ci. À appeler avant de lire une autorisation.
+    /// Répond true si elles viennent d'être effacées.
+    static func renouveler() -> Bool {
+        let cle = "autorisationsRenouvelees"
+        guard !UserDefaults.standard.bool(forKey: cle) else { return false }
+        // Les mêmes que dans desinstaller.sh. Un échec est normal quand il n'y a rien à effacer.
+        let resultats = ["Accessibility", "AccessibilityPerTarget", "ScreenCapture"].map { service in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            p.arguments = ["reset", service, Identite.identifiant]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return "\(service) : \(error.localizedDescription)" }
+            p.waitUntilExit()
+            return "\(service) : \(p.terminationStatus)"
+        }
+        UserDefaults.standard.set(true, forKey: cle)
+        Log.write("autorisations à redonner, remise à zéro : " + resultats.joined(separator: ", "))
+        return true
+    }
+
     static func ouvrirReglagesSysteme() {
         let adresse = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         if let url = URL(string: adresse) { NSWorkspace.shared.open(url) }
