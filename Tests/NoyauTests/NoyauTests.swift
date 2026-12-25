@@ -44,6 +44,49 @@ private func fenetre(_ titre: String?, _ c: Cadre = cadre) -> Fenetre {
     #expect(Correspondance.trouver(fenetre("A"), parmi: []) == nil)
 }
 
+@Test func correspondanceParIdentifiant() {
+    let autre = Cadre(x: 400, y: 20, largeur: 300, hauteur: 300)
+    let c = [Candidate(identifiant: 2, titre: "A", cadre: cadre), Candidate(identifiant: 1, titre: "B", cadre: autre)]
+    #expect(Correspondance.trouver(fenetre("A"), parmi: c) == 1)
+    // La fenêtre a disparu : celle qui occupe sa place n'est pas elle.
+    #expect(Correspondance.trouver(fenetre("A"), parmi: [c[0]]) == nil)
+    #expect(Correspondance.trouver(fenetre(nil), parmi: [c[0]]) == nil)
+    // Une app qui ne donne pas d'identifiant reste reconnue autrement.
+    #expect(Correspondance.trouver(fenetre("A"), parmi: [c[0], Candidate(titre: "A", cadre: cadre)]) == 1)
+}
+
+@Test func correspondanceDUneFenetreReduite() {
+    var f = Fenetre(identifiant: nil, pid: 1, app: "Notes", titre: "A", cadre: cadre, reduite: true)
+    let c = [Candidate(identifiant: 7, titre: "A", cadre: cadre), Candidate(identifiant: 8, titre: "A", cadre: cadre)]
+    #expect(Correspondance.trouver(f, parmi: c) == nil)
+    f.reference = 8
+    #expect(Correspondance.trouver(f, parmi: c) == 1)
+}
+
+@Test func fermetureSansDoute() {
+    let c = [Candidate(titre: "Contrat", cadre: cadre)]
+    // Un onglet qui change de titre reste la même fenêtre pour y aller, pas pour la fermer.
+    #expect(Correspondance.trouver(fenetre("Budget"), parmi: c) == 0)
+    #expect(Correspondance.trouver(fenetre("Budget"), parmi: c, strict: true) == nil)
+    #expect(Correspondance.trouver(fenetre("Contrat"), parmi: c, strict: true) == 0)
+    #expect(Correspondance.trouver(fenetre(nil), parmi: c, strict: true) == 0)
+}
+
+@Test func clesUniques() {
+    func reduite(_ titre: String?, _ reference: UInt32? = nil) -> Fenetre {
+        var f = Fenetre(identifiant: nil, pid: 1, app: "Notes", titre: titre, cadre: cadre, reduite: true)
+        f.reference = reference
+        return f
+    }
+    let f = Fenetre.distinguer([reduite("A"), reduite("A"), reduite("B"), reduite(nil), reduite(nil), reduite("A", 7), reduite("A", 8)])
+    #expect(Set(f.map(\.cle)).count == f.count)
+    // Relire la même liste redonne les mêmes clés.
+    #expect(Fenetre.distinguer(f) == f)
+    // « r: » désigne une fenêtre récente dans le panneau.
+    #expect(f.allSatisfy { !$0.cle.hasPrefix("r:") })
+    #expect(fenetre("A").cle == "f1")
+}
+
 @Test func numerosStables() {
     var n = Numeros()
     n.mettreAJour(visibles: [10, 20, 30], existantes: [10, 20, 30])

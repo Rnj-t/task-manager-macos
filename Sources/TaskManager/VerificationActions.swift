@@ -1,3 +1,4 @@
+#if ESSAIS
 import AppKit
 import Carbon.HIToolbox
 import Noyau
@@ -71,11 +72,20 @@ enum VerificationActions {
         touche(kVK_Escape, [])
         Verification.attendre(0.5)
 
+        // Un appui bref : le relâchement peut arriver avant que le sélecteur ait le clavier.
+        let avantBref = service.fenetresVisibles()
+        modificateur(true)
+        touche(kVK_Tab, [.maskAlternate])
+        modificateur(false)
+        controler("un ⌥Tab bref passe à la fenêtre précédente", avantBref.count > 1 && devant()?.identifiant == avantBref[1].identifiant)
+        controler("un ⌥Tab bref ne laisse pas le sélecteur ouvert", !selecteurOuvert())
+
         // Réduire, rouvrir, fermer.
         guard let voyage = service.fenetresVisibles().first(where: { $0.libelle.hasPrefix("Voyage") }) else {
             controler("retrouver Voyage.txt", false)
             return bilan()
         }
+        controler("l'app donne le même identifiant que macOS", ServiceFenetres.identifiantsPourEssai(voyage.pid).contains(voyage.identifiant))
         let reussie = agir(.reduire(true), voyage)
         controler("réduire", reussie)
         Verification.attendre(1.5)
@@ -84,15 +94,27 @@ enum VerificationActions {
         service.completer(service.fenetresVisibles()) { reduite = $0.first { $0.reduite && $0.libelle.hasPrefix("Voyage") } }
         Verification.attendre(1.5)
         controler("la fenêtre réduite reste dans la liste", reduite != nil)
+        controler("elle garde son identifiant", reduite?.reference == voyage.identifiant)
         if let reduite { service.basculer(vers: reduite) }
         Verification.attendre(2)
         controler("rouvrir la fenêtre réduite", devant()?.identifiant == voyage.identifiant)
         if let v = service.fenetresVisibles().first(where: { $0.identifiant == voyage.identifiant }) {
+            // Une autre fenêtre de la même app, exactement au même endroit.
+            let voisine = service.fenetresVisibles().first { $0.pid == v.pid && $0.identifiant != v.identifiant }
+            controler("trouver une autre fenêtre de la même app", voisine != nil)
+            if let voisine {
+                _ = agir(.placer(v.cadre), voisine)
+                controler("les deux fenêtres sont au même endroit", proche(service.fenetresVisibles().first { $0.identifiant == voisine.identifiant }?.cadre, v.cadre))
+            }
             let fermee = agir(.fermer, v)
             controler("fermer", fermee)
+            controler("la fenêtre fermée a disparu", !visible(voyage))
+            // Plus d'une seconde après, la demande n'est plus prise pour un double clic.
+            Verification.attendre(1.5)
+            let encore = agir(.fermer, v)
+            Verification.attendre(1)
+            controler("fermer encore ne touche pas l'autre fenêtre", !encore && voisine.map(visible) == true)
         }
-        Verification.attendre(1.5)
-        controler("la fenêtre fermée a disparu", !visible(voyage))
 
         // Une longue liste.
         let notes = (1...15).map { URL(fileURLWithPath: "\(dossier)/Note \($0).txt") }
@@ -108,6 +130,28 @@ enum VerificationActions {
         touche(kVK_Escape, [])
         Verification.attendre(1)
         controler("Échap referme le panneau", !panneauOuvert(ecran))
+
+        // ⌘W dans le sélecteur, avec le réglage « Confirmer avant de fermer une fenêtre ».
+        let confirmait = Preferences.partagees.confirmerFermeture
+        Preferences.partagees.confirmerFermeture = true
+        Verification.attendre(1)
+        let nombre = service.fenetresVisibles().count
+        modificateur(true)
+        touche(kVK_Tab, [.maskAlternate])
+        controler("⌥Tab rouvre le sélecteur", selecteurOuvert())
+        touche(kVK_ANSI_W, [.maskAlternate, .maskCommand])
+        Verification.attendre(1.5)
+        Verification.photographier("16b-confirmer-fermeture")
+        controler("un premier ⌘W ne ferme rien", service.fenetresVisibles().count == nombre && selecteurOuvert())
+        touche(kVK_Escape, [.maskAlternate])
+        Verification.attendre(0.5)
+        controler("Échap annule sans fermer le sélecteur", selecteurOuvert())
+        for _ in 0..<2 { touche(kVK_ANSI_W, [.maskAlternate, .maskCommand]); Verification.attendre(0.5) }
+        controler("un second ⌘W ferme une seule fenêtre", service.fenetresVisibles().count == nombre - 1)
+        touche(kVK_Escape, [.maskAlternate])
+        modificateur(false)
+        Preferences.partagees.confirmerFermeture = confirmait
+        Verification.attendre(1)
 
         // Plein écran : les autres fenêtres sont alors sur un autre bureau.
         if let f = devant() {
@@ -200,6 +244,8 @@ enum VerificationActions {
         surfaces().contains { $0.width > 400 && $0.minX >= -Flottante.marge && $0.maxX <= ecran.frame.width + Flottante.marge }
     }
 
+    private static func selecteurOuvert() -> Bool { surfaces().contains { $0.width > 500 && $0.height > 200 } }
+
     /// Clique sur l'icône de la barre des menus.
     private static func ouvrirMenu() {
         guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Identite.identifiant).map(\.processIdentifier)
@@ -250,3 +296,4 @@ enum VerificationActions {
         p.waitUntilExit()
     }
 }
+#endif

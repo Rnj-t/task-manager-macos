@@ -39,7 +39,8 @@ Réglages, Général, « Désinstaller… ». L'app va à la corbeille ; ses ré
 - `Sources/Noyau` : la logique, sans interface. Testée par `swift test`, aussi sous Linux.
 - `Sources/TaskManager` : l'app (AppKit).
 - `./construire.sh` : compile et prépare `dist/Task Manager.app`. Une app compilée ainsi, sans le certificat des versions publiées, ne se met pas à jour toute seule.
-- `./essayer.sh` : essaie l'app sur une machine de GitHub, captures d'écran comprises.
+- `ESSAIS=oui ./construire.sh` : prépare à part `dist/essais/Task Manager.app`, la même app avec les vérifications automatiques. Elles ne sont pas dans l'app publiée.
+- `./essayer.sh` : essaie cette app sur une machine de GitHub, captures d'écran comprises.
 - `Outils/icone.sh` : recompile l'icône du Finder après un changement dans `Ressources/Icone.icon` (demande Xcode).
 
 L'app utilise quelques fonctions privées de macOS pour connaître les bureaux et reconnaître les fenêtres. Une mise à jour de macOS peut donc la gêner.

@@ -1,11 +1,12 @@
 import AppKit
 
-// Options réservées aux scripts d'installation et aux vérifications.
+// Options réservées aux scripts. Les essais ne sont compilés que dans l'app d'essai, jamais dans l'app publiée.
 switch CommandLine.arguments.dropFirst().first {
 case "--retirer-ouverture":
     exit(OuvertureAuDemarrage.regler(false) == nil ? 0 : 1)
 case "--icone":
     exit(Icone.ecrire(dans: URL(fileURLWithPath: CommandLine.arguments.last ?? "")) ? 0 : 1)
+#if ESSAIS
 case "--verifier":
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
@@ -18,6 +19,7 @@ case "--verifier-ecrans":
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     exit(VerificationEcrans.lancer() ? 0 : 1)
+#endif
 default:
     let app = NSApplication.shared
     let delegue = DelegueApp()
