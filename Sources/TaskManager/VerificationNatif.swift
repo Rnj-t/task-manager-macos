@@ -36,12 +36,14 @@ enum VerificationNatif {
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
         NSApp.deactivate()
         _ = Verification.attendreQue { !NSApp.isActive }
-        f.makeKeyAndOrderFront(nil)
+        // Ouvert à la souris, le panneau n'a pas le clavier : c'est là que macOS grise ses contrôles.
+        f.peutPrendreLeClavier = false
+        f.orderFrontRegardless()
         Verification.attendre(1)
         // Une fois dans la fenêtre, la sélection connaît sa taille.
         contenu.subviews.compactMap { $0 as? Lentille }.forEach { $0.viser($0.bounds.insetBy(dx: 4, dy: 4), cle: "essai", rayon: 14, glisse: false) }
         Verification.attendre(0.4)
-        print("planche de comparaison : app \(NSApp.isActive ? "active" : "inactive")")
+        print("planche de comparaison : app \(NSApp.isActive ? "active" : "inactive"), clavier \(f.isKeyWindow ? "oui" : "non")")
         Verification.photographier("40-comparaison-clair")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         Verification.attendre(2)
