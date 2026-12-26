@@ -40,23 +40,36 @@ enum Theme {
         return NSColor(code: p.teinteAuto || p.couleur.isEmpty ? "1668D9" : p.couleur)
     }
 
-    /// Dessin de la sélection : un reflet blanc autour, plus vif dans deux coins opposés, et un léger voile dedans.
+    /// Dessin de la sélection : un contour, dont la lumière peut varier d'un coin à l'autre, et un voile dedans.
     struct Selection {
         let voile, debut, creux, fin, ourlet: NSColor
         /// Épaisseur du contour.
         let trait: CGFloat
+
+        static func unie(_ couleur: NSColor, trait: CGFloat, voile: NSColor = .clear) -> Selection {
+            Selection(voile: voile, debut: couleur, creux: couleur, fin: couleur, ourlet: .clear, trait: trait)
+        }
     }
+
+    private static var contrasteFort: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+
+    /// Un contour délimite-t-il la fenêtre choisie ? Sinon, ce sont les autres qui s'estompent.
+    static var selectionEntouree: Bool { Preferences.partagees.styleSelection != .miseAuPoint || contrasteFort }
 
     static func selection(sombre: Bool) -> Selection {
         func blanc(_ part: CGFloat) -> NSColor { NSColor(srgbRed: 1, green: 1, blue: 1, alpha: part) }
-        // « Augmenter le contraste » : un contour plein, qui ne dépend plus de la lumière.
-        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-            let plein = NSColor(code: sombre ? "F3F6FA" : "15181E")
-            return Selection(voile: blanc(sombre ? 0.12 : 0.5), debut: plein, creux: plein, fin: plein, ourlet: .clear, trait: 2)
+        // « Augmenter le contraste » : un contour plein et épais, quel que soit le style.
+        if contrasteFort {
+            return .unie(NSColor(code: sombre ? "F3F6FA" : "15181E"), trait: 2, voile: blanc(sombre ? 0.12 : 0.5))
         }
-        return sombre
-            ? Selection(voile: blanc(0.06), debut: blanc(0.72), creux: blanc(0.14), fin: blanc(0.55), ourlet: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4), trait: 1.25)
-            : Selection(voile: blanc(0.34), debut: blanc(1), creux: blanc(0.45), fin: blanc(1), ourlet: NSColor(code: "102446", opacite: 0.3), trait: 1.25)
+        switch Preferences.partagees.styleSelection {
+        case .miseAuPoint: return .unie(.clear, trait: 0)
+        case .contour: return .unie(sombre ? blanc(0.46) : NSColor(code: "1668D9"), trait: 1)
+        case .reflet:
+            return sombre
+                ? Selection(voile: blanc(0.06), debut: blanc(0.72), creux: blanc(0.14), fin: blanc(0.55), ourlet: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4), trait: 1.25)
+                : Selection(voile: blanc(0.34), debut: blanc(1), creux: blanc(0.45), fin: blanc(1), ourlet: NSColor(code: "102446", opacite: 0.3), trait: 1.25)
+        }
     }
 
     static var lien: NSColor {
@@ -301,6 +314,19 @@ extension NSView {
 
 class VueRetournee: NSView {
     override var isFlipped: Bool { true }
+
+    /// Vrai quand le contenu est estompé. L'opacité lue pendant un fondu ne dit pas où il va.
+    private var attenuee = false
+
+    /// Estompe ce que contient la vue, et non la vue elle-même : l'entrée des cartes anime déjà son opacité.
+    /// À appeler dans un groupe d'animation, qui donne la durée.
+    func attenuer(_ oui: Bool, anime: Bool) {
+        guard oui != attenuee else { return }
+        attenuee = oui
+        for vue in subviews {
+            if anime { vue.animator().alphaValue = oui ? 0.5 : 1 } else { vue.alphaValue = oui ? 0.5 : 1 }
+        }
+    }
 }
 
 func texte(_ valeur: String, taille: CGFloat = 13, graisse: NSFont.Weight = .regular, couleur: NSColor = Theme.encre) -> NSTextField {

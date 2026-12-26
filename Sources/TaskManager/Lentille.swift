@@ -2,7 +2,7 @@ import AppKit
 import Noyau
 import QuartzCore
 
-/// La sélection : un contour de lumière, comme le bord du panneau, autour de l'élément choisi.
+/// La sélection : le contour de l'élément choisi, selon le style réglé dans `Preferences.styleSelection`.
 /// À la souris, elle s'allume sur place et l'ancienne s'éteint derrière : rien ne court après le pointeur.
 /// Au clavier, où l'on avance d'un pas à la fois, elle glisse jusqu'au suivant.
 final class Lentille: VueRetournee {
@@ -229,14 +229,20 @@ final class Vignette: NSView {
         }
     }
 
+    /// Sans contour pour la désigner, la fenêtre choisie se détache par une ombre plus creusée.
+    var soulevee = false { didSet { if soulevee != oldValue { needsDisplay = true } } }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
         let c = bounds.insetBy(dx: Self.marge, dy: Self.marge), sombre = effectiveAppearance.estSombre
         let part: CGFloat = estompee ? 0.55 : 1
-        Ombre.dessiner([Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.14 * part, 0.35)),
-                        Ombre(bas: 4, flou: 9, retrait: 3, couleur: Ombre.teinte(sombre, 0.26 * part, 0.5))],
-                       autour: c, rayon: rayon, dans: self)
+        Ombre.dessiner(soulevee
+            ? [Ombre(bas: 2, flou: 4, couleur: Ombre.teinte(sombre, 0.16 * part, 0.4)),
+               Ombre(bas: 7, flou: 14, retrait: 4, couleur: Ombre.teinte(sombre, 0.42 * part, 0.7))]
+            : [Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.14 * part, 0.35)),
+               Ombre(bas: 4, flou: 9, retrait: 3, couleur: Ombre.teinte(sombre, 0.26 * part, 0.5))],
+            autour: c, rayon: rayon, dans: self)
         let forme = NSBezierPath(roundedRect: c, xRadius: rayon, yRadius: rayon)
         NSGraphicsContext.saveGraphicsState()
         forme.addClip()

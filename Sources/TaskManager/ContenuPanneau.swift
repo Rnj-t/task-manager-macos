@@ -49,6 +49,8 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     /// Éléments qui suivent le panneau à l'ouverture, avec leur rang.
     private var entrants: [(vue: NSView, rang: Int)] = []
     private var filets: [Filet] = []
+    /// En-têtes des groupes, avec les fenêtres qu'ils annoncent.
+    private var entetes: [(vue: NSView, cles: Set<String>)] = []
     private var entree: (debut: CFTimeInterval, sens: CGFloat)?
 
     /// Recherche affichée.
@@ -144,6 +146,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         vues = [:]
         entrants = []
         filets = []
+        entetes = []
 
         let avecBureaux = etat.plusieursLieux && !Self.cherche(etat)
         if avecBureaux {
@@ -198,6 +201,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
                 entete.addSubview(image)
                 entete.addSubview(nom)
                 poser(entete, rang: i + 1)
+                entetes.append((entete, Set(groupe.fenetres.map(\.cle))))
             }
             for (f, haut) in zip(groupe.fenetres, carte.lignes) {
                 let ligne = LigneFenetre(
@@ -223,8 +227,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         construirePied(etat)
         needsLayout = true
         layoutSubtreeIfNeeded()
-        filets.forEach { $0.marquer(chaude: etat.chaude, anime: false) }
-        marquer(chaude: etat.chaude, aConfirmer: etat.aConfirmer, defiler: false)
+        marquer(chaude: etat.chaude, aConfirmer: etat.aConfirmer, defiler: false, anime: false)
         animerEntree()
     }
 
@@ -332,10 +335,19 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     // MARK: Mises à jour légères
 
     /// `defiler` : le choix vient du clavier. La liste le garde visible, et la sélection glisse jusqu'à lui.
-    func marquer(chaude: String?, aConfirmer: String?, defiler: Bool) {
+    /// `anime` : faux quand la liste vient d'être refaite, pour reprendre l'état d'avant sans clignoter.
+    func marquer(chaude: String?, aConfirmer: String?, defiler: Bool, anime: Bool = true) {
         for (cle, vue) in vues { vue.marquer(chaude: cle == chaude, aConfirmer: cle == aConfirmer) }
-        filets.forEach { $0.marquer(chaude: chaude, anime: !Preferences.partagees.sansMouvement) }
         let vue = chaude.flatMap { vues[$0] }
+        let entouree = Theme.selectionEntouree, anime = anime && !Preferences.partagees.sansMouvement
+        // Rien ne s'estompe tant qu'aucune fenêtre n'est désignée.
+        let estompe = !entouree && vue != nil
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0.2
+            for (cle, v) in vues { v.attenuer(estompe && cle != chaude, anime: anime) }
+            for e in entetes { e.vue.attenuer(estompe && !e.cles.contains(chaude ?? ""), anime: anime) }
+            for f in filets { f.marquer(chaude: entouree ? chaude : nil, estompe: estompe, anime: anime) }
+        }
         // Autour d'une vignette récente, la sélection déborde un peu.
         lentille.viser(vue.map { $0 is CarteRecente ? NSRect(x: $0.frame.minX - 7, y: $0.frame.minY - 7, width: $0.frame.width + 14, height: $0.frame.height + 13) : $0.frame },
                        cle: chaude, rayon: vue is CarteRecente ? 18 : 18 - CGFloat(mesures.marge), glisse: defiler)
@@ -353,6 +365,8 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
 
     // Pour les vérifications automatiques.
     func aUnApercu(_ cle: String) -> Bool { vues[cle]?.vignette.image != nil }
+    /// Opacité des éléments d'une ligne.
+    func opacite(de cle: String) -> CGFloat? { vues[cle]?.subviews.first?.alphaValue }
     var selection: NSRect { lentille.convert(lentille.cadreAffiche, to: self) }
     var selectionEnMouvement: Bool { lentille.enMouvement }
 
@@ -377,18 +391,16 @@ private final class Filet: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func marquer(chaude: String?, anime: Bool) {
+    /// L'opacité où va le fondu : celle du trait est intermédiaire tant qu'il dure.
+    private var visee: CGFloat = 1
+
+    /// `chaude` : la fenêtre entourée, s'il y en a une. À appeler dans un groupe d'animation, qui donne la durée.
+    func marquer(chaude: String?, estompe: Bool, anime: Bool) {
         let contreLaSelection = chaude.map { voisines.contains($0) } ?? false
-        let opacite: CGFloat = contreLaSelection ? 0 : 1
-        guard anime else {
-            trait.alphaValue = opacite
-            return
-        }
-        guard trait.alphaValue != opacite else { return }
-        NSAnimationContext.runAnimationGroup {
-            $0.duration = 0.2
-            trait.animator().alphaValue = opacite
-        }
+        let opacite: CGFloat = contreLaSelection ? 0 : estompe ? 0.5 : 1
+        guard opacite != visee else { return }
+        visee = opacite
+        if anime { trait.animator().alphaValue = opacite } else { trait.alphaValue = opacite }
     }
 }
 
@@ -412,7 +424,10 @@ class VueCible: VueRetournee {
 
     required init?(coder: NSCoder) { nil }
 
-    func marquer(chaude: Bool, aConfirmer: Bool) { self.chaude = chaude }
+    func marquer(chaude: Bool, aConfirmer: Bool) {
+        self.chaude = chaude
+        vignette.soulevee = chaude && !Theme.selectionEntouree
+    }
     func poser(_ image: NSImage?) { vignette.image = image }
 
     override func updateTrackingAreas() {

@@ -9,6 +9,16 @@ enum Reglette: String, CaseIterable {
     var auSurvol: Bool { self == .bord || self == .cachee }
 }
 
+/// Façon de montrer la fenêtre survolée ou choisie, dans le panneau et dans ⌥Tab.
+enum StyleSelection: String, CaseIterable {
+    /// Un contour de lumière, comme le bord du panneau.
+    case reflet
+    /// Aucun contour : les autres fenêtres s'estompent.
+    case miseAuPoint
+    /// Un trait fin, bleu en mode clair.
+    case contour
+}
+
 /// Réglages enregistrés sur ce Mac. Chaque changement prévient le reste de l'app.
 final class Preferences {
     static let partagees = Preferences()
@@ -24,7 +34,7 @@ final class Preferences {
         magasin.register(defaults: [
             "cote": Bord.gauche.rawValue, "poussee": 1, "reglette": Reglette.bord.rawValue, "confirmer": true,
             "sobre": false, "taille": 100, "teinteAuto": true, "force": 60, "couleur": "", "majAuto": true,
-            "curseur": SuiviCurseur.autreEcran.rawValue,
+            "curseur": SuiviCurseur.autreEcran.rawValue, "selection": StyleSelection.reflet.rawValue,
         ])
     }
 
@@ -70,6 +80,11 @@ final class Preferences {
     var suiviCurseur: SuiviCurseur {
         get { SuiviCurseur(rawValue: magasin.string(forKey: "curseur") ?? "") ?? .autreEcran }
         set { ecrire(newValue.rawValue, "curseur") }
+    }
+
+    var styleSelection: StyleSelection {
+        get { StyleSelection(rawValue: magasin.string(forKey: "selection") ?? "") ?? .reflet }
+        set { ecrire(newValue.rawValue, "selection") }
     }
 
     var majAuto: Bool {

@@ -860,6 +860,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         return contenu.selection.insetBy(dx: -1, dy: -1).contains(c)
     }
     func aUnApercu(_ cle: String) -> Bool { contenu.aUnApercu(cle) }
+    /// Opacité de la ligne choisie, et la plus forte parmi les autres.
+    var opacites: (choisie: CGFloat, autres: CGFloat)? {
+        guard let chaude = etat.chaude, let choisie = contenu.opacite(de: chaude) else { return nil }
+        return (choisie, contenu.cibles.filter { $0.cle != chaude }.compactMap { contenu.opacite(de: $0.cle) }.max() ?? 0)
+    }
     var recentesVisibles: Bool { contenu.cibles.contains { $0.cle.hasPrefix("r:") } }
     func cleDuTitre(_ debut: String) -> String? {
         contenu.cibles.first { !$0.cle.hasPrefix("r:") && $0.fenetre.libelle.hasPrefix(debut) }?.cle

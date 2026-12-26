@@ -436,6 +436,10 @@ private final class ContenuReglages: VueRetournee, NSTableViewDataSource, NSTabl
         let auto = InterrupteurMac(prefs.teinteAuto, description: "Teinte d’origine") { [prefs] in prefs.teinteAuto = $0 }
         interAuto = auto
         ligne("Suivre le réglage de macOS", controle: auto)
+        ligne("Sélection des fenêtres", "Dans le panneau et ⌥Tab", controle: SegmentsMac(
+            ["Reflet", "Mise au point", "Contour fin"], choisi: StyleSelection.allCases.firstIndex(of: prefs.styleSelection) ?? 0,
+            description: "Sélection des fenêtres"
+        ) { [prefs] in prefs.styleSelection = StyleSelection.allCases[$0] })
         ligne("Animations", "Toujours sobres si macOS réduit les animations",
               controle: SegmentsMac(["Normales", "Sobres"], choisi: prefs.animationsSobres ? 1 : 0, description: "Animations") { [prefs] in
             prefs.animationsSobres = $0 == 1

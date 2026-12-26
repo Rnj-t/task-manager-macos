@@ -76,6 +76,7 @@ enum Verification {
         let selection = attendreQue { panneau.selectionEnPlace } && immediate && glisse
         print("la sélection s'allume sur la ligne survolée : \(immediate), et glisse au clavier : \(glisse)")
         photographier("03f-selection-arrivee")
+        let styles = stylesCorrects(panneau, prefs)
         panneau.survolerPourEssai(2)
         attendre(2.5)
         photographier("04-survol-et-apercu")
@@ -110,8 +111,20 @@ enum Verification {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         attendre(0.4)
         photographier("08b-selecteur-sombre")
-        NSApp.appearance = nil
         selecteur.fermer()
+        for style in [StyleSelection.miseAuPoint, .contour] {
+            prefs.styleSelection = style
+            for sombre in [false, true] {
+                NSApp.appearance = sombre ? NSAppearance(named: .darkAqua) : nil
+                attendre(0.3)
+                selecteur.ouvrir(maintenu: false)
+                attendre(1.2)
+                photographier("08c-selecteur-\(style.rawValue)-\(sombre ? "sombre" : "clair")")
+                selecteur.fermer()
+            }
+        }
+        prefs.styleSelection = .reflet
+        NSApp.appearance = nil
         attendre(0.3)
 
         prefs.cote = .droite
@@ -141,7 +154,39 @@ enum Verification {
         let bascule = basculeCorrecte(service, fenetres)
         photographierReglages()
         return refuses.isEmpty && auSurvol && repos == 14 && abs(ouvert - 432) < 1 && avecRecentes && replie == 14 && rechercheOuverte
-            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection
+            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles
+    }
+
+    /// Les deux autres styles de sélection, panneau ouvert : changés dans les réglages, ils s'appliquent tout de suite.
+    private static func stylesCorrects(_ panneau: Panneau, _ prefs: Preferences) -> Bool {
+        var corrects = true
+        func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+            let reussi = attendreQue(condition)
+            print("\(reussi ? "✓" : "✗") \(nom)")
+            if !reussi { corrects = false; print("  opacités : \(String(describing: panneau.opacites))") }
+        }
+        prefs.styleSelection = .miseAuPoint
+        panneau.survolerPourEssai(4)
+        controler("mise au point : les autres fenêtres s'estompent", panneau.opacites.map { $0.choisie == 1 && $0.autres == 0.5 } == true)
+        panneau.survolerPourEssai(3)
+        controler("mise au point : la suivante redevient nette", panneau.opacites.map { $0.choisie == 1 && $0.autres == 0.5 } == true)
+        attendre(0.5)
+        photographier("03h-mise-au-point-clair")
+        prefs.styleSelection = .contour
+        controler("contour fin : plus rien n'est estompé", panneau.opacites.map { $0.choisie == 1 && $0.autres == 1 } == true && panneau.selectionEnPlace)
+        attendre(0.3)
+        photographier("03h-contour-clair")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        attendre(1.5)
+        photographier("03h-contour-sombre")
+        prefs.styleSelection = .miseAuPoint
+        attendre(0.5)
+        photographier("03h-mise-au-point-sombre")
+        NSApp.appearance = nil
+        prefs.styleSelection = .reflet
+        controler("reflet : le style d'origine revient", panneau.opacites.map { $0.choisie == 1 && $0.autres == 1 } == true)
+        attendre(0.6)
+        return corrects
     }
 
     private static func visible(_ p: Panneau) -> CGFloat {

@@ -295,7 +295,7 @@ private final class ContenuSelecteur: VueRetournee {
         }
         pied.frame = NSRect(x: 20, y: taille.height - 39, width: largeur - 40, height: 16)
         addSubview(pied)
-        marquer(choix, glisse: false)
+        marquer(choix, glisse: false, anime: false)
         return taille
     }
 
@@ -317,8 +317,15 @@ private final class ContenuSelecteur: VueRetournee {
         pied.alignment = .center
     }
 
-    func marquer(_ choix: Int, glisse: Bool) {
-        for (i, c) in cartes.enumerated() { c.choisie = i == choix }
+    func marquer(_ choix: Int, glisse: Bool, anime: Bool = true) {
+        let estompe = !Theme.selectionEntouree && cartes.indices.contains(choix), anime = anime && !Preferences.partagees.sansMouvement
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0.2
+            for (i, c) in cartes.enumerated() {
+                c.choisie = i == choix
+                c.attenuer(estompe && i != choix, anime: anime)
+            }
+        }
         lentille.viser(cartes.indices.contains(choix) ? cartes[choix].frame : nil, cle: cartes.indices.contains(choix) ? cartes[choix].cle : nil, rayon: 20, glisse: glisse)
     }
 
@@ -330,7 +337,7 @@ private final class CarteSelecteur: VueRetournee {
     var survol: () -> Void = {}
     var clic: () -> Void = {}
     let vignette = Vignette()
-    var choisie = false
+    var choisie = false { didSet { vignette.soulevee = choisie && !Theme.selectionEntouree } }
 
     init(_ f: Fenetre, _ mesures: MesuresCarte, image: NSImage?, frame: NSRect) {
         cle = f.cle
