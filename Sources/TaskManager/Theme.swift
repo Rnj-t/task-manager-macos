@@ -55,8 +55,8 @@ enum Theme {
             return Selection(voile: blanc(sombre ? 0.12 : 0.5), debut: plein, creux: plein, fin: plein, ourlet: .clear, trait: 2)
         }
         return sombre
-            ? Selection(voile: blanc(0.06), debut: blanc(0.72), creux: blanc(0.14), fin: blanc(0.55), ourlet: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5), trait: 1.25)
-            : Selection(voile: blanc(0.34), debut: blanc(1), creux: blanc(0.45), fin: blanc(1), ourlet: NSColor(code: "102446", opacite: 0.2), trait: 1.25)
+            ? Selection(voile: blanc(0.06), debut: blanc(0.72), creux: blanc(0.14), fin: blanc(0.55), ourlet: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4), trait: 1.25)
+            : Selection(voile: blanc(0.34), debut: blanc(1), creux: blanc(0.45), fin: blanc(1), ourlet: NSColor(code: "102446", opacite: 0.3), trait: 1.25)
     }
 
     static var lien: NSColor {

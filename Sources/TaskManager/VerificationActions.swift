@@ -256,10 +256,19 @@ enum VerificationActions {
 
     /// Panneau ouvert : la sélection reste sur la fenêtre choisie quand la liste change, et une nouvelle fenêtre reçoit son image.
     private static func panneauOuvert(_ dossier: String) {
-        Verification.deplacerSouris(700, 40)
+        guard let ecran = NSScreen.screens.first else { return }
+        // Ouvert à la souris, pointeur dedans : au clavier, il se replie dès qu'une autre app prend la main.
+        Verification.deplacerSouris(200, ecran.frame.maxY - ecran.visibleFrame.midY)
+        Verification.attendre(0.2)
         let panneau = Panneau(service: service)
         Lentille.redressements = 0
-        panneau.ouvrir(auClavier: true)
+        panneau.ouvrir(auClavier: false)
+        Verification.attendre(0.8)
+        if let ligne = panneau.premiereLigne {
+            Verification.deplacerSouris(ligne.cadre.midX, ecran.frame.maxY - ligne.cadre.midY)
+            Verification.attendre(0.3)
+            panneau.survoler(ligne.cle)
+        }
         controler("la sélection est sur la fenêtre choisie à l'ouverture", panneau.selectionEnPlace)
         let calculette = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").first
         calculette?.hide()
@@ -270,6 +279,7 @@ enum VerificationActions {
         Verification.attendre(1.5)
         controler("elle y reste quand l'app revient", panneau.selectionEnPlace)
         print("  sélections redressées : \(Lentille.redressements)")
+        controler("le panneau reste ouvert pendant ces changements", panneau.estOuvert)
 
         // Ouverte sans passer devant : macOS n'annonce aucun changement d'app.
         let arrivee = URL(fileURLWithPath: "\(dossier)/Arrivee.txt")
@@ -282,9 +292,10 @@ enum VerificationActions {
         controler("la sélection suit toujours la fenêtre choisie", panneau.selectionEnPlace)
         Verification.photographier("16f-fenetre-apparue")
         panneau.mettreEnPause(true)
+        Verification.deplacerSouris(700, 40)
         Verification.attendre(1)
 
-        guard let ecran = NSScreen.screens.first, let f = devant() else { return controler("une fenêtre pour l'aperçu", false) }
+        guard let f = devant() else { return controler("une fenêtre pour l'aperçu", false) }
         let apercu = ApercuBureau()
         func montrer() { apercu.montrer(f, toutes: service.fenetresVisibles(), sur: ecran, eviter: NSRect(x: 0, y: 0, width: 400, height: 400)) }
         montrer()

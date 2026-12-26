@@ -130,7 +130,7 @@ final class Lentille: VueRetournee {
 private final class SurfaceSelection: CALayer {
     /// Le voile, à la taille de la sélection.
     let corps = CALayer()
-    /// Un trait sombre très fin, juste dehors : le reflet se détache aussi d'un fond clair.
+    /// Un trait sombre d'un point, juste dehors : sans lui, le reflet se perd devant une fenêtre blanche.
     private let ourlet = CALayer()
     private let reflet = CAGradientLayer()
     /// Ne garde du reflet que le contour.
@@ -160,7 +160,7 @@ private final class SurfaceSelection: CALayer {
         corps.frame = entier
         corps.cornerRadius = r
         corps.backgroundColor = teintes.voile.cgColor
-        let fin = 0.5 * k
+        let fin = k
         ourlet.frame = entier.insetBy(dx: -fin, dy: -fin)
         ourlet.cornerRadius = r + fin
         ourlet.borderWidth = fin

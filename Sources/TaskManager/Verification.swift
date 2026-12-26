@@ -56,10 +56,15 @@ enum Verification {
         // Le verre passe au sombre en fondu.
         attendre(2)
         photographier("03c-sombre")
+        panneau.survolerPourEssai(4)
+        attendre(0.3)
+        photographier("03g-selection-sombre")
         NSApp.appearance = nil
         // Des récentes à la liste, la sélection change de taille en route.
         panneau.survolerPourEssai(0)
         attendreQue { panneau.selectionEnPlace }
+        // Le temps que macOS affiche la sélection et repasse au clair.
+        attendre(0.6)
         photographier("03d-selection-recente")
         panneau.survolerPourEssai(4)
         // Sans attendre : à la souris, la sélection ne court pas après le pointeur.
