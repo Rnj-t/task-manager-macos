@@ -1,5 +1,10 @@
 import AppKit
 
+#if ESSAIS
+// Chaque ligne du journal des essais porte ainsi sa vraie heure, au lieu d'arriver en bloc à la fin.
+setvbuf(stdout, nil, _IOLBF, 0)
+#endif
+
 // Options réservées aux scripts. Les essais ne sont compilés que dans l'app d'essai, jamais dans l'app publiée.
 switch CommandLine.arguments.dropFirst().first {
 case "--retirer-ouverture":

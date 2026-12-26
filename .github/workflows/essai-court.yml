@@ -1,0 +1,47 @@
+name: Essai court
+# Pendant le développement : les tests du noyau, puis une seule compilation, pour voir une erreur en quelques minutes.
+# Il ne remplace pas l'essai complet (compiler.yml) et ne publie rien.
+# Ses tâches ne doivent pas s'appeler « noyau » ni « app » : la protection de main les prendrait pour l'essai complet.
+on:
+  push:
+    branches-ignore: [main]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: essai-court-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  court-noyau:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ouverte: ${{ steps.demande.outputs.ouverte }}
+    steps:
+      # Avec une pull request ouverte, l'essai complet tourne déjà sur le même code.
+      - name: Chercher une pull request ouverte
+        id: demande
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nombre=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq length)
+          if [ "$nombre" -gt 0 ]; then echo "ouverte=oui" >> "$GITHUB_OUTPUT"; else echo "ouverte=non" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: steps.demande.outputs.ouverte == 'non'
+        with:
+          persist-credentials: false
+      - run: swift test
+        if: steps.demande.outputs.ouverte == 'non'
+
+  court-compilation:
+    needs: court-noyau
+    if: needs.court-noyau.outputs.ouverte == 'non'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # L'app d'essai contient tout le code de l'app, plus les vérifications. Sans optimisation, elle se compile plus vite.
+      - run: swift build --product TaskManager -Xswiftc -DESSAIS

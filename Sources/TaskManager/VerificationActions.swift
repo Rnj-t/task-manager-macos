@@ -43,16 +43,16 @@ enum VerificationActions {
         }
         // Bouton « Annuler » du message, en bas de l'écran.
         Verification.cliquer(ecran.visibleFrame.midX + 166, ecran.frame.maxY - ecran.visibleFrame.minY - 42)
-        Verification.attendre(1.5)
         controler("annuler le rangement", proche(service.fenetresVisibles().first { $0.identifiant == cible.identifiant }?.cadre, origine))
         Verification.deplacerSouris(700, 40)
+        Verification.attendre(0.5)
         touche(kVK_RightArrow, fleche)
-        Verification.attendre(1.5)
         controler("ranger à droite", proche(devant()?.cadre, Rangement.droite.cadre(dans: zone)))
+        Verification.attendre(0.5)
         Verification.photographier("15-rangee-a-droite")
         touche(kVK_Return, [.maskControl, .maskAlternate])
-        Verification.attendre(1.5)
         controler("remplir l'écran", proche(devant()?.cadre, Rangement.remplir.cadre(dans: zone)))
+        Verification.attendre(0.5)
 
         // ⌥Tab maintenu, puis relâché.
         let avant = service.fenetresVisibles()
@@ -62,9 +62,9 @@ enum VerificationActions {
         Verification.photographier("16-option-tab")
         let ouvert = Verification.attendreQue { surfaces().contains { $0.width > 500 && $0.height > 200 } }
         modificateur(false)
-        Verification.attendre(1.5)
         controler("⌥Tab ouvre le sélecteur", ouvert)
         controler("relâcher ⌥ passe à la fenêtre précédente", avant.count > 1 && devant()?.identifiant == avant[1].identifiant)
+        Verification.attendre(0.5)
 
         ouvrirMenu()
         Verification.attendre(1.5)
@@ -88,16 +88,16 @@ enum VerificationActions {
         controler("l'app donne le même identifiant que macOS", ServiceFenetres.identifiantsPourEssai(voyage.pid).contains(voyage.identifiant))
         let reussie = agir(.reduire(true), voyage)
         controler("réduire", reussie)
-        Verification.attendre(1.5)
         controler("la fenêtre réduite quitte l'écran", !visible(voyage))
+        // L'app ne la dit réduite qu'à la fin du mouvement, et la liste n'est demandée qu'une fois.
+        Verification.attendre(1.5)
         var reduite: Fenetre?
         service.completer(service.fenetresVisibles()) { reduite = $0.first { $0.reduite && $0.libelle.hasPrefix("Voyage") } }
-        Verification.attendre(1.5)
         controler("la fenêtre réduite reste dans la liste", reduite != nil)
         controler("elle garde son identifiant", reduite?.reference == voyage.identifiant)
         if let reduite { service.basculer(vers: reduite) }
-        Verification.attendre(2)
         controler("rouvrir la fenêtre réduite", devant()?.identifiant == voyage.identifiant)
+        Verification.attendre(1)
         if let v = service.fenetresVisibles().first(where: { $0.identifiant == voyage.identifiant }) {
             // Une autre fenêtre de la même app, exactement au même endroit.
             let voisine = service.fenetresVisibles().first { $0.pid == v.pid && $0.identifiant != v.identifiant }
@@ -124,14 +124,14 @@ enum VerificationActions {
         for n in notes { try? "note".write(to: n, atomically: true, encoding: .utf8) }
         let textEdit = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
         NSWorkspace.shared.open(notes, withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
-        Verification.attendre(5)
+        Verification.attendreQue { service.fenetresVisibles().filter { $0.libelle.hasPrefix("Note ") }.count == notes.count }
+        Verification.attendre(1)
         print("fenêtres ouvertes : \(service.fenetresVisibles().count)")
         touche(kVK_Space, [.maskControl, .maskAlternate])
         Verification.attendre(2)
         Verification.photographier("17-longue-liste")
         controler("⌃⌥Espace ouvre le panneau", panneauOuvert(ecran))
         touche(kVK_Escape, [])
-        Verification.attendre(1)
         controler("Échap referme le panneau", !panneauOuvert(ecran))
 
         // ⌘W dans le sélecteur, avec le réglage « Confirmer avant de fermer une fenêtre ».
@@ -163,8 +163,9 @@ enum VerificationActions {
         controler("une fenêtre de TextEdit est devant", devant()?.app == "TextEdit")
         if let f = devant() {
             pleinEcran(f, true)
-            Verification.attendre(4)
             Verification.attendreQue { service.fenetresAilleurs().count > 5 }
+            // Le temps que macOS finisse de glisser vers l'autre bureau.
+            Verification.attendre(2)
             let ailleurs = service.fenetresAilleurs()
             print("fenêtres sur un autre bureau : \(ailleurs.count), \(Set(ailleurs.compactMap(\.lieu)))")
             controler("les fenêtres de l'autre bureau restent listées", ailleurs.count > 5)
@@ -191,8 +192,8 @@ enum VerificationActions {
             Verification.attendre(1)
             if let autre = ailleurs.first(where: { $0.pid != f.pid }) {
                 service.basculer(vers: autre)
-                Verification.attendre(3)
                 controler("rejoindre « \(autre.libelle) » sur l'autre bureau", devant()?.identifiant == autre.identifiant)
+                Verification.attendre(1.5)
             }
         }
 
@@ -263,7 +264,7 @@ enum VerificationActions {
         let panneau = Panneau(service: service)
         Lentille.redressements = 0
         panneau.ouvrir(auClavier: false)
-        Verification.attendre(0.8)
+        Verification.attendrePanneau(panneau, ouvert: true)
         if let ligne = panneau.premiereLigne {
             Verification.deplacerSouris(ligne.cadre.midX, ecran.frame.maxY - ligne.cadre.midY)
             Verification.attendre(0.3)
@@ -337,10 +338,10 @@ enum VerificationActions {
     }
 
     private static func agir(_ action: ServiceFenetres.Action, _ f: Fenetre) -> Bool {
-        var resultat = false
+        var resultat: Bool?
         service.agir(action, sur: f) { resultat = $0 }
-        Verification.attendre(1)
-        return resultat
+        Verification.attendreQue { resultat != nil }
+        return resultat == true
     }
 
     /// Surfaces visibles de l'app installée, marges du verre comprises.

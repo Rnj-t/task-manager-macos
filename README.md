@@ -51,7 +51,7 @@ Réglages, Général, « Désinstaller… ». L'app va à la corbeille ; ses ré
 
 L'app utilise quelques fonctions privées de macOS pour connaître les bureaux et reconnaître les fenêtres. Une mise à jour de macOS peut donc la gêner.
 
-Chaque pull request est testée, compilée et essayée par GitHub. Chaque envoi sur `main` prépare en plus une version numérotée, comme `v0.7.0-57`. Une tâche séparée la signe et la publie, puis les apps installées la récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
+Chaque envoi sur une branche est testé et compilé (« Essai court ») : une erreur se voit en quelques minutes. Chaque pull request est testée, compilée et essayée en entier par GitHub : l'ouvrir seulement quand le travail est prêt. Chaque envoi sur `main` prépare en plus une version numérotée, comme `v0.7.0-57`. Une tâche séparée la signe et la publie, puis les apps installées la récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
 
 **Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret `CERTIFICAT` de l'environnement GitHub `publication`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat, à l'identifiant `local.task-manager` et à une version 0.9.1 ou plus (`Outils/signer.sh`) : ne changer ni l'un ni l'autre, et ne pas baisser cette version. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, puis changer l'empreinte dans `.github/workflows/compiler.yml` et l'adresse du dépôt dans `Updater.swift`.
 

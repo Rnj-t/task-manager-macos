@@ -32,7 +32,7 @@ enum Verification {
         for x in stride(from: 200.0, through: 4, by: -28) { deplacerSouris(x, h / 2); attendre(0.02) }
         attendre(0.11 + 0.1)
         photographier("02-glissement")
-        attendre(1)
+        attendrePanneau(panneau, ouvert: true)
         deplacerSouris(200, h / 2 + 190)
         attendre(0.8)
         let auSurvol = panneau.estOuvert
@@ -97,7 +97,7 @@ enum Verification {
         let deplacees = service.fenetresVisibles().filter { f in fenetres.contains { $0.identifiant == f.identifiant && $0.cadre != f.cadre } }
         print("fenêtres déplacées sans demande : \(deplacees.map(\.libelle))")
         deplacerSouris(700, 40)
-        attendre(1.6)
+        attendrePanneau(panneau, ouvert: false)
         print("panneau replié quand le pointeur s'éloigne : \(!panneau.estOuvert)")
         let replie = visible(panneau)
         print("bord après fermeture : \(replie) points")
@@ -132,14 +132,14 @@ enum Verification {
         photographier("13-bord-droit")
         let l = NSScreen.screens.first?.frame.width ?? 1440
         for x in stride(from: l - 200, through: l - 4, by: 28) { deplacerSouris(x, h / 2); attendre(0.02) }
-        attendre(1.2)
+        attendrePanneau(panneau, ouvert: true)
         deplacerSouris(l - 200, h / 2 + 170)
         attendre(0.6)
         let aDroite = panneau.estOuvert
         print("panneau ouvert au bord droit : \(aDroite)")
         photographier("13b-panneau-a-droite")
         deplacerSouris(300, 40)
-        attendre(1.2)
+        attendrePanneau(panneau, ouvert: false)
         for (mode, nom) in [(Reglette.efface, "efface"), (.toujours, "visible"), (.cachee, "cachee")] {
             prefs.reglette = mode
             prefs.cote = .gauche
@@ -218,7 +218,6 @@ enum Verification {
         attendre(0.8)
         controler("un clic dessus ouvre le panneau", panneau.estOuvert)
         partir()
-        attendre(0.8)
         controler("elle reprend sa taille", !panneau.estOuvert && largeur() == 32)
 
         prefs.reglette = .efface
@@ -230,13 +229,14 @@ enum Verification {
         func placer(_ cadre: Cadre) {
             guard let actuelle = service.fenetresVisibles().first(where: { $0.identifiant == f.identifiant }) else { return }
             service.agir(.placer(cadre), sur: actuelle) { if !$0 { print("  fenêtre non placée") } }
-            attendre(2.6)
         }
         var dessous = f.cadre
         dessous.x = 0
         dessous.y = y - dessous.hauteur / 2
         placer(dessous)
         controler("une fenêtre glissée dessous la réduit à un trait", largeur() == 5)
+        // Le temps que la fenêtre et le trait finissent leur mouvement.
+        attendre(0.6)
         photographier("14c-trait-fin")
         aller(9)
         controler("le trait redevient réglette à l'approche", largeur() == 40 && !panneau.estOuvert)
@@ -245,14 +245,14 @@ enum Verification {
         controler("il revient quand le pointeur s'en va", largeur() == 5)
         placer(f.cadre)
         controler("la réglette revient quand la fenêtre s'écarte", largeur() == 32)
+        attendre(0.6)
         service.agir(.reduire(true), sur: f) { _ in }
-        attendre(3.5)
         controler("une fenêtre réduite devient un point creux", panneau.pointsCreux == 1)
+        attendre(1)
         photographier("14e-fenetre-reduite")
         var reduite = f
         reduite.reduite = true
         service.agir(.reduire(false), sur: reduite) { _ in }
-        attendre(3.5)
         controler("et redevient un point plein", panneau.pointsCreux == 0)
         return echecs == 0
     }
@@ -267,7 +267,7 @@ enum Verification {
             if !reussi { echecs += 1; print("  panneau : \(panneau.cadreVisible)") }
         }
         let y = ecran.frame.maxY - ecran.visibleFrame.midY
-        func partir() { deplacerSouris(ecran.frame.maxX - 60, 40); attendre(1.3) }
+        func partir() { deplacerSouris(ecran.frame.maxX - 60, 40); attendre(0.3); attendrePanneau(panneau, ouvert: false) }
         for taille in [150, 200] {
             let k = CGFloat(taille) / 100
             partir()
@@ -275,7 +275,7 @@ enum Verification {
             attendre(0.6)
             controler("\(taille) % : le bord grandit", abs(visible(panneau) - 14 * k) < 1)
             for x in stride(from: 200.0, through: 4, by: -28) { deplacerSouris(x, y); attendre(0.02) }
-            attendre(1.4)
+            attendrePanneau(panneau, ouvert: true)
             controler("\(taille) % : le panneau s'ouvre à sa nouvelle largeur", panneau.estOuvert && abs(visible(panneau) - 420 * k - 12) < 1)
             controler("\(taille) % : il tient dans l'écran", ecran.visibleFrame.contains(panneau.cadreVisible))
             controler("\(taille) % : les récentes laissent leur place à la liste", !panneau.recentesVisibles)
@@ -309,9 +309,10 @@ enum Verification {
                 panneau.fermer(anime: false)
                 partir()
                 for x in stride(from: 200.0, through: 4, by: -28) { deplacerSouris(x, y); attendre(0.02) }
-                attendre(1.4)
-                attendreQue { !panneau.enMouvement }
+                attendrePanneau(panneau, ouvert: true)
             }
+            // Le temps que les aperçus de la liste arrivent.
+            attendre(0.6)
             photographier("28-taille-\(taille)-panneau")
             partir()
             let selecteur = Selecteur(service: service)
@@ -369,15 +370,21 @@ enum Verification {
         }
     }
 
-    /// Une machine chargée met plus de temps : attend que ce soit vrai, cinq secondes au plus.
+    /// Une machine chargée met plus de temps : attend que ce soit vrai, dix secondes au plus.
+    /// À préférer à « attendre », sauf avant une image, ou pour vérifier que rien ne se passe.
     @discardableResult
     static func attendreQue(_ condition: () -> Bool) -> Bool {
-        let fin = Date().addingTimeInterval(5)
+        let fin = Date().addingTimeInterval(10)
         while !condition() {
             guard Date() < fin else { return false }
-            attendre(0.1)
+            attendre(0.05)
         }
         return true
+    }
+
+    /// Attend que le panneau soit ouvert, ou replié, et immobile.
+    static func attendrePanneau(_ panneau: Panneau, ouvert: Bool) {
+        attendreQue { panneau.estOuvert == ouvert && !panneau.enMouvement }
     }
 
     /// Images pour contrôler l'apparence. Sans TM_CAPTURES, ne fait rien.
@@ -439,9 +446,10 @@ enum Verification {
             return ProcessInfo.processInfo.environment["TM_FENETRES_ATTENDUES"] == nil
         }
         service.basculer(vers: cible)
-        attendre(2)
+        let reussie = attendreQue { service.fenetresVisibles().first?.identifiant == cible.identifiant }
         let devant = service.fenetresVisibles().first
-        let reussie = devant?.identifiant == cible.identifiant
+        // Les réglages s'ouvrent ensuite : la bascule doit être finie.
+        attendre(0.5)
         print("bascule vers « \(cible.libelle) » : \(reussie ? "réussie" : "échouée, devant : \(devant?.libelle ?? "rien")")")
         return reussie
     }

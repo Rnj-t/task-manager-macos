@@ -37,12 +37,14 @@ enum VerificationEcrans {
                 Verification.deplacerSouris(bord + (cote == .gauche ? 1 : -1) * i * 25, y)
                 Verification.attendre(0.02)
             }
-            Verification.attendre(1.4)
-            Verification.attendreQue { !panneau.enMouvement }
+            Verification.attendrePanneau(panneau, ouvert: true)
+            // Le temps que les aperçus de la liste arrivent.
+            Verification.attendre(0.6)
         }
         func partir() {
             Verification.deplacerSouris(principal.frame.midX, 40)
-            Verification.attendre(1.3)
+            Verification.attendre(0.3)
+            Verification.attendrePanneau(panneau, ouvert: false)
         }
         /// Aucune partie du panneau ne doit toucher l'autre écran, même transparente.
         func reste(_ e: NSScreen) -> Bool { e.frame.minX <= panneau.cadreFenetre.minX && panneau.cadreFenetre.maxX <= e.frame.maxX }
@@ -82,7 +84,6 @@ enum VerificationEcrans {
         choisir(second, .gauche, .bord)
         let selecteur = Selecteur(service: service)
         selecteur.ouvrir(maintenu: false)
-        Verification.attendre(1)
         controler("le sélecteur s'affiche sur l'écran choisi", selecteur.cadreVisible.map(second.frame.contains) ?? false)
         selecteur.fermer()
         // Le premier écran est assez large pour les grandes lignes et les grandes vignettes.
@@ -175,9 +176,9 @@ enum VerificationEcrans {
 
         // Débranche l'écran simulé.
         if let pid = ProcessInfo.processInfo.environment["TM_ECRAN"].flatMap(pid_t.init) { kill(pid, SIGTERM) }
-        Verification.attendre(4)
         controler("écran débranché : le panneau revient sur l'écran restant",
                   NSScreen.screens.count == 1 && panneau.cadreVisible.maxX == NSScreen.screens[0].frame.minX + 14)
+        Verification.attendre(1)
         Verification.photographier("25-ecran-debranche")
         reglages.fermer()
         prefs.choisirEcran("", nom: "")

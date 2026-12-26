@@ -3,7 +3,7 @@ name: Relancer
 # Ce n'est pas un échec du code : la relancer, quatre fois au plus.
 on:
   workflow_run:
-    workflows: [Compiler]
+    workflows: [Compiler, Essai court]
     types: [completed]
 permissions:
   actions: write
