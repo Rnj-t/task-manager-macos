@@ -51,7 +51,6 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     private var filets: [Filet] = []
     private var entree: (debut: CFTimeInterval, sens: CGFloat)?
 
-    private var portee: SegmentsMac?
     /// Recherche affichée.
     private var saisie = ""
     private lazy var goutte = BoutonMac(frame: .zero, icone: "drop.halffull", description: "Régler le verre") {
@@ -77,7 +76,9 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         champ.controlSize = .extraLarge
         champ.focusRingType = .none
         champ.font = .systemFont(ofSize: 15)
-        champ.placeholderString = "Rechercher une fenêtre"
+        champ.placeholderAttributedString = NSAttributedString(string: "Rechercher une fenêtre", attributes: [
+            .font: NSFont.systemFont(ofSize: 15), .foregroundColor: Theme.encreDouce,
+        ])
         champ.delegate = self
         // Le bouton d'effacement n'est pas une frappe : il prévient par l'action.
         champ.target = self
@@ -135,6 +136,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         var m = mesures
         m.avecRecentes = !recentes.isEmpty
         let plan = Disposition.planifier(groupes, m)
+        corps.subviews.forEach { $0.removeFromSuperview() }
         liste.subviews.forEach { $0.removeFromSuperview() }
         cibles = []
         vues = [:]
@@ -143,19 +145,9 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
 
         let avecBureaux = etat.plusieursLieux && !Self.cherche(etat)
         if avecBureaux {
-            // Gardé d'une fois sur l'autre : refait à chaque choix, il n'aurait pas le temps de glisser.
-            let choix = portee.flatMap { $0.frame.width == utile ? $0 : nil }
-                ?? SegmentsMac(["Partout", "Ce bureau"], choisi: 0, largeur: utile, description: "Fenêtres à montrer") {
-                    [weak self] in self?.actions?.limiterAuBureau($0 == 1)
-                }
-            if choix !== portee { portee?.removeFromSuperview() }
-            portee = choix
-            if choix.superview == nil { corps.addSubview(choix) }
-            choix.setFrameOrigin(NSPoint(x: 0, y: ((34 - choix.frame.height) / 2).rounded()))
-            let voulu = etat.iciSeulement ? 1 : 0
-            if choix.selectedSegment != voulu { choix.selectedSegment = voulu }
-        } else {
-            portee?.removeFromSuperview()
+            corps.addSubview(SegmentsVerre(["Partout", "Ce bureau"], choisi: etat.iciSeulement ? 1 : 0, largeur: utile, description: "Fenêtres à montrer") {
+                [weak self] in self?.actions?.limiterAuBureau($0 == 1)
+            })
         }
         corps.frame = NSRect(x: Self.bord, y: CGFloat(Disposition.entete), width: utile, height: avecBureaux ? CGFloat(Disposition.bureaux) : 0)
 

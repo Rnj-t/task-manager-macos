@@ -23,7 +23,12 @@ final class BoutonMac: NSButton {
             bezelColor = Theme.accent
             tintProminence = .primary
         }
-        hasDestructiveAction = destructif
+        if destructif {
+            // Comme dans les alertes de macOS : texte rouge sur fond rouge pâle.
+            hasDestructiveAction = true
+            bezelColor = .systemRed
+            tintProminence = .secondary
+        }
         target = self
         action = #selector(presser)
         setAccessibilityLabel(description)
@@ -58,12 +63,11 @@ final class InterrupteurMac: NSSwitch {
     @objc private func changer() { agir(state == .on) }
 }
 
-/// Choix entre quelques réponses.
+/// Choix entre quelques réponses, pour les fenêtres ordinaires. Dans le panneau, voir `SegmentsVerre`.
 final class SegmentsMac: NSSegmentedControl {
     private let agir: (Int) -> Void
 
-    /// Sans `largeur`, chaque réponse prend la place de son texte.
-    init(_ titres: [String], choisi: Int, largeur: CGFloat? = nil, description: String, action agir: @escaping (Int) -> Void) {
+    init(_ titres: [String], choisi: Int, description: String, action agir: @escaping (Int) -> Void) {
         self.agir = agir
         super.init(frame: .zero)
         let police = NSFont.systemFont(ofSize: 13, weight: .semibold)
@@ -72,16 +76,13 @@ final class SegmentsMac: NSSegmentedControl {
         controlSize = .large
         borderShape = .capsule
         font = police
-        var total: CGFloat = 6
         for (i, titre) in titres.enumerated() {
-            let l = largeur.map { ($0 - 6) / CGFloat(titres.count) } ?? ceil((titre as NSString).size(withAttributes: [.font: police]).width) + 26
             setLabel(titre, forSegment: i)
-            setWidth(l, forSegment: i)
-            total += l
+            setWidth(ceil((titre as NSString).size(withAttributes: [.font: police]).width) + 26, forSegment: i)
         }
-        segmentDistribution = .fillProportionally
         selectedSegment = choisi
-        setFrameSize(NSSize(width: total, height: intrinsicContentSize.height))
+        // macOS ajoute sa place entre les réponses : une largeur calculée ici dépasserait du bord.
+        sizeToFit()
         target = self
         action = #selector(choisir)
         setAccessibilityLabel(description)
@@ -94,7 +95,7 @@ final class SegmentsMac: NSSegmentedControl {
     @objc private func choisir() { agir(selectedSegment) }
 }
 
-/// Curseur de macOS, de 0 à 100.
+/// Curseur de macOS, de 0 à 100, pour les fenêtres ordinaires. Dans le panneau, voir `CurseurPanneau`.
 final class CurseurMac: NSSlider {
     private let agir: (Int) -> Void
 

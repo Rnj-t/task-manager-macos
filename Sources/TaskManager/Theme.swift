@@ -348,3 +348,64 @@ final class BoutonVerre: NSButton {
 
     @objc private func presser() { agir() }
 }
+
+/// Choix du panneau, dessiné par l'app : celui de macOS se grise dès que l'app n'est pas active, ce qui est toujours le cas du panneau.
+final class SegmentsVerre: VueRetournee {
+    private let titres: [String]
+    private let agir: (Int) -> Void
+    private var choisi: Int
+    private var bornes: [CGFloat] = [0]
+
+    init(_ titres: [String], choisi: Int, largeur: CGFloat, description: String, action agir: @escaping (Int) -> Void) {
+        self.titres = titres
+        self.choisi = choisi
+        self.agir = agir
+        super.init(frame: .zero)
+        for i in titres.indices { bornes.append((largeur - 6) / CGFloat(titres.count) * CGFloat(i + 1)) }
+        setFrameSize(NSSize(width: largeur, height: 34))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.radioGroup)
+        setAccessibilityLabel(description)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private static let police = NSFont.systemFont(ofSize: 13, weight: .semibold)
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func accessibilityValue() -> Any? { titres.indices.contains(choisi) ? titres[choisi] : nil }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 17, yRadius: 17).fill() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Pastille.dessiner(.puits, dans: bounds, rayon: 17, apparence: effectiveAppearance)
+        for (i, titre) in titres.enumerated() {
+            let r = NSRect(x: 3 + bornes[i], y: 3, width: bornes[i + 1] - bornes[i], height: 28)
+            if i == choisi { Pastille.dessiner(.blanche, dans: r, rayon: 14, apparence: effectiveAppearance) }
+            let t = NSAttributedString(string: titre, attributes: [.font: Self.police, .foregroundColor: Theme.encre])
+            let taille = t.size()
+            t.draw(at: NSPoint(x: r.midX - taille.width / 2, y: r.midY - taille.height / 2))
+        }
+    }
+
+    private func choisir(_ i: Int) {
+        guard titres.indices.contains(i), i != choisi else { return }
+        choisi = i
+        needsDisplay = true
+        agir(i)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let x = convert(event.locationInWindow, from: nil).x - 3
+        if let i = titres.indices.first(where: { x < bornes[$0 + 1] }) { choisir(i) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: choisir(choisi - 1)
+        case 124: choisir(choisi + 1)
+        default: super.keyDown(with: event)
+        }
+    }
+}
