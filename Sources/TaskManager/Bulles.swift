@@ -32,7 +32,23 @@ private final class TuilePlace: VueRetournee {
     private let place: Rangement
     private let survol: (Rangement?) -> Void
     private let choix: (Rangement) -> Void
-    private var chaude = false { didSet { needsDisplay = true } }
+    private let image = NSImageView(frame: NSRect(x: 8, y: 6, width: 54, height: 38))
+    private var chaude = false {
+        didSet {
+            image.contentTintColor = chaude ? .white : Theme.encre
+            needsDisplay = true
+        }
+    }
+
+    /// Les symboles que macOS utilise dans ses propres menus de rangement.
+    private static func icone(_ place: Rangement) -> String {
+        switch place {
+        case .gauche: "rectangle.lefthalf.inset.filled"
+        case .droite: "rectangle.righthalf.inset.filled"
+        case .remplir: "rectangle.inset.filled"
+        case .centrer: "rectangle.center.inset.filled"
+        }
+    }
 
     init(_ place: Rangement, frame: NSRect, survol: @escaping (Rangement?) -> Void, choix: @escaping (Rangement) -> Void) {
         self.place = place
@@ -42,6 +58,9 @@ private final class TuilePlace: VueRetournee {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(place.nom)
+        image.image = symbole(Self.icone(place), taille: 30, graisse: .regular)
+        image.contentTintColor = Theme.encre
+        addSubview(image)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
@@ -50,18 +69,6 @@ private final class TuilePlace: VueRetournee {
     override func draw(_ dirtyRect: NSRect) {
         if chaude { Pastille.dessiner(.teinte, dans: bounds, rayon: 14, apparence: effectiveAppearance) }
         let couleur = chaude ? NSColor.white : Theme.encre
-        couleur.set()
-        let ecran = NSRect(x: 12, y: 11, width: 46, height: 30)
-        let contour = NSBezierPath(roundedRect: ecran.insetBy(dx: 0.75, dy: 0.75), xRadius: 6.25, yRadius: 6.25)
-        contour.lineWidth = 1.5
-        contour.stroke()
-        let (x, y, l, h): (CGFloat, CGFloat, CGFloat, CGFloat) = switch place {
-        case .gauche: (4, 4, 18, 22)
-        case .droite: (24, 4, 18, 22)
-        case .remplir: (4, 4, 38, 22)
-        case .centrer: (12, 7, 22, 16)
-        }
-        NSBezierPath(roundedRect: NSRect(x: ecran.minX + x, y: ecran.minY + y, width: l, height: h), xRadius: 3.5, yRadius: 3.5).fill()
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         NSAttributedString(string: place.nom, attributes: [
@@ -69,6 +76,7 @@ private final class TuilePlace: VueRetournee {
         ]).draw(in: NSRect(x: 0, y: 48, width: bounds.width, height: 16))
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
     override func mouseEntered(with event: NSEvent) { chaude = true; survol(place) }
     override func mouseExited(with event: NSEvent) { chaude = false; survol(nil) }
     override func mouseDown(with event: NSEvent) {}
@@ -130,7 +138,7 @@ final class ControleTeinte: VueRetournee {
 }
 
 /// Curseur du panneau, dessiné par l'app à l'image de celui de macOS, qui se grise dès que l'app n'est pas active.
-private final class CurseurPanneau: VueRetournee {
+final class CurseurPanneau: VueRetournee {
     private static let largeurBouton: CGFloat = 24
     private let agir: (Int) -> Void
     private var valeur: Int

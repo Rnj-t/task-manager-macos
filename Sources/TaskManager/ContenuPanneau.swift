@@ -363,7 +363,7 @@ private final class Filet: NSView {
 
     init(frame: NSRect, entre dessus: String, et dessous: String) {
         voisines = [dessus, dessous]
-        trait = Trait(frame: NSRect(origin: .zero, size: frame.size))
+        trait = separateur(NSRect(origin: .zero, size: frame.size))
         super.init(frame: frame)
         addSubview(trait)
     }
@@ -383,13 +383,6 @@ private final class Filet: NSView {
         NSAnimationContext.runAnimationGroup {
             $0.duration = 0.2
             trait.animator().alphaValue = opacite
-        }
-    }
-
-    private final class Trait: NSView {
-        override func draw(_ dirtyRect: NSRect) {
-            Theme.trait.setFill()
-            bounds.fill()
         }
     }
 }
@@ -610,8 +603,8 @@ final class LigneFenetre: VueCible {
             guard let self else { return }
             self.actions?.fermer(f, cle: self.cle, confirmee: true)
         }
-        let annuler = BoutonVerre(frame: NSRect(x: bounds.width - 82, y: y, width: 70, height: 30), variante: .bouton, titre: "Annuler",
-                                  description: "Annuler la fermeture") { [weak self] in
+        let annuler = BoutonMac(frame: NSRect(x: bounds.width - 84, y: y, width: 74, height: 30), titre: "Annuler",
+                                description: "Annuler la fermeture") { [weak self] in
             self?.actions?.annulerFermeture()
         }
         confirmation = [fermer, annuler]
