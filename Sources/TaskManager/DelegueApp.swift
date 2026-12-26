@@ -86,8 +86,9 @@ final class DelegueApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let fenetres = service.fenetresVisibles() + service.fenetresAilleurs()
         let apps = Set(fenetres.map(\.pid)).count
-        let entete = NSMenuItem()
-        entete.view = EnteteMenu(enPause ? "En pause" : "\(fenetres.count) fenêtre\(fenetres.count > 1 ? "s" : ""), \(apps) app\(apps > 1 ? "s" : "")")
+        let entete = NSMenuItem(title: Identite.nom, action: nil, keyEquivalent: "")
+        entete.image = Icone.image(32)
+        entete.subtitle = (enPause ? "En pause" : "\(fenetres.count) fenêtre\(fenetres.count > 1 ? "s" : ""), \(apps) app\(apps > 1 ? "s" : "")")
         menu.addItem(entete)
         menu.autoenablesItems = false
         ajouter(menu, "Toutes les fenêtres", #selector(voirToutes), .selecteur, actif: !enPause)
@@ -131,21 +132,4 @@ final class DelegueApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reglages.ouvrir()
         return false
     }
-}
-
-/// Haut du menu : icône, nom et nombre de fenêtres.
-final class EnteteMenu: VueRetournee {
-    init(_ etat: String) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 284, height: 52))
-        autoresizingMask = .width
-        let icone = NSImageView(frame: NSRect(x: 14, y: 9, width: 34, height: 34))
-        icone.image = Icone.image(34)
-        let nom = texte(Identite.nom, taille: 14, graisse: .semibold)
-        nom.frame = NSRect(x: 59, y: 9, width: 210, height: 18)
-        let detail = texte(etat, taille: 12, couleur: Theme.encreDouce)
-        detail.frame = NSRect(x: 59, y: 27, width: 210, height: 16)
-        for v in [icone, nom, detail] as [NSView] { addSubview(v) }
-    }
-
-    required init?(coder: NSCoder) { nil }
 }

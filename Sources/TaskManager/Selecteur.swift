@@ -256,10 +256,20 @@ private final class ContenuSelecteur: VueRetournee {
         setFrameSize(taille)
 
         // Rien à cliquer : on tape directement, le mot s'affiche en haut.
-        let champ = texte(saisie.isEmpty ? "Tapez pour filtrer" : saisie, taille: 16, graisse: saisie.isEmpty ? .regular : .semibold,
-                          couleur: saisie.isEmpty ? Theme.encreDouce : Theme.encre)
-        champ.alignment = .center
-        champ.frame = NSRect(x: 40, y: 28, width: largeur - 80, height: 22)
+        let champ = NSSearchField()
+        champ.controlSize = .extraLarge
+        champ.font = .systemFont(ofSize: 15)
+        champ.placeholderAttributedString = NSAttributedString(string: "Tapez pour filtrer", attributes: [
+            .font: NSFont.systemFont(ofSize: 15), .foregroundColor: Theme.encreDouce,
+        ])
+        champ.stringValue = saisie
+        // Il montre la saisie sans la recevoir : le sélecteur lit le clavier lui-même. Échap efface.
+        champ.isEditable = false
+        champ.isSelectable = false
+        champ.refusesFirstResponder = true
+        (champ.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
+        let hauteur = champ.intrinsicContentSize.height, place = min(largeur - 80, 320)
+        champ.frame = NSRect(x: ((largeur - place) / 2).rounded(), y: (39 - hauteur / 2).rounded(), width: place, height: hauteur)
         addSubview(champ)
         lentille.frame = bounds
         addSubview(lentille)

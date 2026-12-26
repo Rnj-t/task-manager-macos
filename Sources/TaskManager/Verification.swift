@@ -96,6 +96,8 @@ enum Verification {
         let replie = visible(panneau)
         print("bord après fermeture : \(replie) points")
 
+        MainActor.assumeIsolated { VerificationNatif.photographier() }
+
         let selecteur = Selecteur(service: service)
         selecteur.ouvrir(maintenu: false)
         attendre(2)

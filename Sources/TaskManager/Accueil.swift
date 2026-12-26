@@ -121,7 +121,7 @@ private final class ContenuAccueil: VueRetournee {
             centrer("Voir vos fenêtres en aperçu", 26, .bold, y: 116, largeur: 560, h: 34)
             centrer("Pour afficher ces images, macOS exige l’autorisation d’enregistrer l’écran. Sans elle, vous verrez les icônes et les titres. Vous pourrez changer d’avis dans les réglages.",
                     15, .regular, y: 160, largeur: 440, h: 72, couleur: Theme.encreDouce)
-            addSubview(Pastille(.puits, rayon: 18, frame: NSRect(x: 80, y: 250, width: 460, height: 98)))
+            addSubview(cadreMac(NSRect(x: 80, y: 250, width: 460, height: 98)))
             let chemin = texte("Réglages Système › Confidentialité et sécurité › Enregistrement de l’écran", taille: 12, couleur: Theme.encreDouce)
             chemin.frame = NSRect(x: 96, y: 264, width: 428, height: 16)
             addSubview(chemin)
@@ -150,7 +150,7 @@ private final class ContenuAccueil: VueRetournee {
         centrer(renouvellement ? "Pour plus de sécurité, cette version vous demande de redonner ses autorisations à Task Manager, une seule fois."
                     : "macOS vous laisse décider quelles fenêtres Task Manager peut activer, réduire ou ranger.",
                 15, .regular, y: 90, largeur: 460, h: 46, couleur: Theme.encreDouce)
-        addSubview(Pastille(.puits, rayon: 18, frame: NSRect(x: 70, y: 150, width: 480, height: 206)))
+        addSubview(cadreMac(NSRect(x: 70, y: 150, width: 480, height: 206)))
         let chemin = texte(Autorisations.cheminReglages, taille: 12, couleur: Theme.encreDouce)
         chemin.maximumNumberOfLines = 2
         chemin.lineBreakMode = .byWordWrapping
@@ -166,7 +166,10 @@ private final class ContenuAccueil: VueRetournee {
         ]
         for (i, e) in etapes.enumerated() {
             let y = 202 + CGFloat(i) * 48
-            addSubview(Numero(i + 1, frame: NSRect(x: 86, y: y, width: 24, height: 24)))
+            let numero = NSImageView(frame: NSRect(x: 86, y: y, width: 24, height: 24))
+            numero.image = NSImage(systemSymbolName: "\(i + 1).circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 20, weight: .medium).applying(.init(paletteColors: [.white, Theme.accent])))
+            addSubview(numero)
             let t = texte(e.0, taille: 14.5, graisse: .semibold)
             t.frame = NSRect(x: 122, y: y, width: 412, height: 20)
             let s = texte(e.1, taille: 12.5, couleur: Theme.encreDouce)
@@ -210,18 +213,6 @@ private final class ContenuAccueil: VueRetournee {
         let l: CGFloat = suite == "Ouvrir Réglages" ? 144 : 128
         addSubview(BoutonMac(frame: NSRect(x: Self.l - 56 - l, y: y, width: l, height: 40), titre: suite, principal: true,
                              description: suite, action: action))
-    }
-}
-
-private final class Numero: VueRetournee {
-    private let n: Int
-    init(_ n: Int, frame: NSRect) { self.n = n; super.init(frame: frame) }
-    required init?(coder: NSCoder) { nil }
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.accent.setFill()
-        NSBezierPath(ovalIn: bounds).fill()
-        let t = NSAttributedString(string: String(n), attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold), .foregroundColor: NSColor.white])
-        t.draw(at: NSPoint(x: bounds.midX - t.size().width / 2, y: bounds.midY - t.size().height / 2))
     }
 }
 
@@ -286,7 +277,7 @@ private final class CaseApp: VueRetournee {
     init(_ app: NSRunningApplication, autorisee: Bool, frame: NSRect, action agir: @escaping () -> Void) {
         self.agir = agir
         super.init(frame: frame)
-        addSubview(Pastille(.puits, rayon: 18, frame: bounds))
+        addSubview(cadreMac(bounds))
         let icone = NSImageView(frame: NSRect(x: 12, y: 12, width: 32, height: 32))
         icone.image = app.icon
         icone.imageScaling = .scaleProportionallyUpOrDown

@@ -110,6 +110,7 @@ final class Reglages: NSObject {
         }
         contenu?.montrer(rubrique)
         fenetre?.montrer()
+        fenetre?.makeFirstResponder(contenu?.rubriques)
     }
 
     func fermer() {
@@ -154,10 +155,12 @@ final class Reglages: NSObject {
     }
 }
 
-private final class ContenuReglages: VueRetournee {
+private final class ContenuReglages: VueRetournee, NSTableViewDataSource, NSTableViewDelegate {
     var fermer: () -> Void = {}
     private var rubrique = Reglages.Rubrique.general
     private let colonne = VueRetournee()
+    /// Liste latérale de macOS. Elle garde le clavier, pour rester dans la couleur du système.
+    let rubriques = NSTableView()
     private let page = VueRetournee()
     private var enregistrement: ActionClavier?
     private var mot = ""
@@ -176,8 +179,8 @@ private final class ContenuReglages: VueRetournee {
         page.frame = NSRect(x: Self.gauche + 28, y: 0, width: Self.utile, height: 540)
         addSubview(colonne)
         addSubview(page)
-        let separation = Trait(frame: NSRect(x: Self.gauche - 1, y: 0, width: 1, height: 540))
-        addSubview(separation)
+        addSubview(separateur(NSRect(x: Self.gauche - 1, y: 0, width: 1, height: 540)))
+        construireMenu()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -186,14 +189,13 @@ private final class ContenuReglages: VueRetournee {
         rubrique = r
         enregistrement = nil
         mot = ""
-        dessinerMenu()
+        rubriques.selectRowIndexes([r.rawValue], byExtendingSelection: false)
         dessinerPage()
     }
 
     func preferencesChangees() {
         // Le curseur de teinte se met à jour seul : reconstruire la page couperait le glissement.
         if rubrique != .apparence { redessinerBientot() } else { interAuto?.state = prefs.teinteAuto ? .on : .off }
-        colonne.subviews.forEach { $0.subviews.forEach { $0.needsDisplay = true } }
     }
 
     private var travail: DispatchWorkItem?
@@ -216,19 +218,56 @@ private final class ContenuReglages: VueRetournee {
         if actuels != droits { dessinerPage() }
     }
 
-    private func dessinerMenu() {
-        colonne.subviews.forEach { $0.removeFromSuperview() }
-        colonne.addSubview(BoutonFermer(frame: NSRect(x: 20, y: 20, width: 14, height: 14)) { [weak self] in self?.fermer() })
-        for i in 1...2 {
-            let rond = Pastille(.puits, rayon: 7, frame: NSRect(x: 20 + CGFloat(i) * 22, y: 20, width: 14, height: 14))
-            colonne.addSubview(rond)
-        }
-        for r in Reglages.Rubrique.allCases {
-            let b = EntreeMenu(r.nom, icone: r.icone, choisie: r == rubrique, frame: NSRect(x: 14, y: 54 + CGFloat(r.rawValue) * 42, width: 180, height: 38)) {
-                [weak self] in self?.montrer(r)
+    private func construireMenu() {
+        for (i, type) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let b = NSWindow.standardWindowButton(type, for: [.titled, .closable, .miniaturizable, .resizable]) else { continue }
+            b.setFrameOrigin(NSPoint(x: 20 + CGFloat(i) * 22, y: 27 - b.frame.height / 2))
+            b.isEnabled = type == .closeButton
+            if type == .closeButton {
+                b.target = self
+                b.action = #selector(presserFermer)
+                b.setAccessibilityLabel("Fermer les réglages")
             }
             colonne.addSubview(b)
         }
+        rubriques.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("rubrique")))
+        rubriques.headerView = nil
+        rubriques.style = .sourceList
+        rubriques.backgroundColor = .clear
+        rubriques.rowHeight = 38
+        rubriques.intercellSpacing = NSSize(width: 0, height: 4)
+        rubriques.allowsEmptySelection = false
+        rubriques.focusRingType = .none
+        rubriques.setAccessibilityLabel("Rubriques")
+        rubriques.dataSource = self
+        rubriques.delegate = self
+        rubriques.frame = NSRect(x: 4, y: 52, width: Self.gauche - 9, height: CGFloat(Reglages.Rubrique.allCases.count) * 42)
+        colonne.addSubview(rubriques)
+        rubriques.sizeLastColumnToFit()
+    }
+
+    @objc private func presserFermer() { fermer() }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { Reglages.Rubrique.allCases.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let r = Reglages.Rubrique.allCases[row]
+        // Texte et icône sont confiés à la cellule : macOS les passe en blanc sur la ligne choisie.
+        let cellule = NSTableCellView(frame: NSRect(x: 0, y: 0, width: 170, height: 38))
+        let image = NSImageView(frame: NSRect(x: 4, y: 10, width: 18, height: 18))
+        image.image = symbole(r.icone, taille: 14)
+        let nom = texte(r.nom, taille: 14, graisse: .semibold, couleur: .labelColor)
+        nom.frame = NSRect(x: 32, y: 10, width: 134, height: 19)
+        cellule.addSubview(image)
+        cellule.addSubview(nom)
+        cellule.imageView = image
+        cellule.textField = nom
+        return cellule
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard let r = Reglages.Rubrique(rawValue: rubriques.selectedRow), r != rubrique else { return }
+        montrer(r)
     }
 
     // MARK: Pages
@@ -273,7 +312,7 @@ private final class ContenuReglages: VueRetournee {
             controle.setFrameOrigin(NSPoint(x: Self.utile - controle.frame.width, y: y + (h - controle.frame.height) / 2))
             parent.addSubview(controle)
         }
-        parent.addSubview(Trait(frame: NSRect(x: 0, y: y + h - 1, width: Self.utile, height: 1)))
+        parent.addSubview(separateur(NSRect(x: 0, y: y + h - 1, width: Self.utile, height: 1)))
         y += h
     }
 
@@ -385,7 +424,7 @@ private final class ContenuReglages: VueRetournee {
         controle.setFrameOrigin(NSPoint(x: 0, y: y + 38))
         page.addSubview(controle)
         y += 160
-        page.addSubview(Trait(frame: NSRect(x: 0, y: y - 1, width: Self.utile, height: 1)))
+        page.addSubview(separateur(NSRect(x: 0, y: y - 1, width: Self.utile, height: 1)))
         let auto = InterrupteurMac(prefs.teinteAuto, description: "Teinte d’origine") { [prefs] in prefs.teinteAuto = $0 }
         interAuto = auto
         ligne("Suivre le réglage de macOS", controle: auto)
@@ -419,7 +458,7 @@ private final class ContenuReglages: VueRetournee {
     private func raccourcis() {
         for a in ActionClavier.allCases {
             let actif = enregistrement == a
-            let b = BoutonTouche(actif ? "Tapez…" : a.lisible, actif: actif, description: "\(a.nom), \(a.lisible). Modifier") { [weak self] in
+            let b = BoutonMac(frame: NSRect(x: 0, y: 0, width: 132, height: 32), titre: actif ? "Tapez…" : a.lisible, principal: actif, description: "\(a.nom), \(a.lisible). Modifier") { [weak self] in
                 self?.enregistrement = a
                 self?.mot = ""
                 self?.dessinerPage()
@@ -515,14 +554,7 @@ private final class ContenuReglages: VueRetournee {
     }
 
     private func lien(_ titre: String, _ action: @escaping () -> Void) -> NSView {
-        BoutonVerre(frame: NSRect(x: 0, y: 0, width: 92, height: 32), variante: .aucune, titre: titre, couleur: Theme.lien, description: titre, action: action)
-    }
-}
-
-final class Trait: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.trait.setFill()
-        bounds.fill()
+        BoutonMac(frame: NSRect(x: 0, y: 0, width: 108, height: 32), titre: titre, description: titre, action: action)
     }
 }
 
@@ -539,92 +571,4 @@ private final class Autorisee: VueRetournee {
     }
 
     required init?(coder: NSCoder) { nil }
-}
-
-private final class BoutonFermer: NSButton {
-    private let agir: () -> Void
-
-    init(frame: NSRect, action agir: @escaping () -> Void) {
-        self.agir = agir
-        super.init(frame: frame)
-        isBordered = false
-        title = ""
-        target = self
-        action = #selector(presser)
-        setAccessibilityLabel("Fermer les réglages")
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor(code: "F0564B").setFill()
-        NSBezierPath(ovalIn: bounds).fill()
-    }
-
-    @objc private func presser() { agir() }
-}
-
-private final class EntreeMenu: NSButton {
-    private let agir: () -> Void
-    private let choisie: Bool
-
-    init(_ titre: String, icone: String, choisie: Bool, frame: NSRect, action agir: @escaping () -> Void) {
-        self.agir = agir
-        self.choisie = choisie
-        super.init(frame: frame)
-        isBordered = false
-        title = ""
-        target = self
-        action = #selector(presser)
-        let couleur = choisie ? NSColor.white : Theme.encre
-        let image = NSImageView(frame: NSRect(x: 10, y: 10, width: 18, height: 18))
-        image.image = symbole(icone, taille: 14)
-        image.contentTintColor = couleur
-        let t = texte(titre, taille: 14, graisse: .semibold, couleur: couleur)
-        t.frame = NSRect(x: 38, y: 9, width: 136, height: 19)
-        addSubview(image)
-        addSubview(t)
-        setAccessibilityLabel(titre)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if choisie { Pastille.dessiner(.teinte, dans: bounds, rayon: 12, apparence: effectiveAppearance) }
-    }
-
-    @objc private func presser() { agir() }
-}
-
-private final class BoutonTouche: NSButton {
-    private let agir: () -> Void
-    private let actif: Bool
-
-    init(_ titre: String, actif: Bool, description: String, action agir: @escaping () -> Void) {
-        self.agir = agir
-        self.actif = actif
-        super.init(frame: NSRect(x: 0, y: 0, width: 132, height: 32))
-        isBordered = false
-        attributedTitle = NSAttributedString(string: titre, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: Theme.encre,
-        ])
-        target = self
-        action = #selector(presser)
-        setAccessibilityLabel(description)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Pastille.dessiner(actif ? .blanche : .puits, dans: bounds, rayon: 11, apparence: effectiveAppearance)
-        (actif ? Theme.accent : Theme.trait).setStroke()
-        let p = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)
-        p.lineWidth = actif ? 2 : 1
-        p.stroke()
-        super.draw(dirtyRect)
-    }
-
-    @objc private func presser() { agir() }
 }

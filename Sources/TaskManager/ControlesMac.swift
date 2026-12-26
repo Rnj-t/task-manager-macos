@@ -125,3 +125,18 @@ final class CurseurMac: NSSlider {
 
     @objc private func glisser() { agir(Int(doubleValue.rounded())) }
 }
+
+/// Trait de séparation de macOS, horizontal ou vertical selon son cadre.
+func separateur(_ frame: NSRect) -> NSBox {
+    let b = NSBox(frame: frame)
+    b.boxType = .separator
+    return b
+}
+
+/// Cadre de macOS qui réunit quelques éléments, posés par-dessus.
+func cadreMac(_ frame: NSRect) -> NSBox {
+    let b = NSBox(frame: frame)
+    b.boxType = .primary
+    b.titlePosition = .noTitle
+    return b
+}
