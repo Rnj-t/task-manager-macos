@@ -27,18 +27,34 @@ ancienne() {
   plutil -replace CFBundleShortVersionString -string "$1" "$copie/Contents/Info.plist"
   codesign --force --options runtime --sign "$SIGNATURE" --identifier local.task-manager -r="designated => $avant091" "$copie"
 }
+# Ferme l'app, puis lance le script comme elle le fait (Updater.swift).
 remplacer() {
   local pid
   pid=$(processus)
   kill -TERM "$pid"
-  Ressources/remplacer.sh "$pid" "$app" "$essai/$1/Task Manager.app" "$dossier" "$1"
+  bash -c "$(cat "$app/Contents/Resources/remplacer.sh")" remplacer.sh "$pid" "$app" "$essai/$1/Task Manager.app" "$dossier" "$1" "${avant#*=> }"
+}
+# Une app complète, bien signée, du numéro attendu.
+en_place() {
+  [ "$(numero)" = "$1" ]
+  codesign --verify --strict -R="${avant#*=> }" "$app"
+}
+# Remplace une commande du script par une autre, pour le couper net à cet endroit, comme une panne de courant.
+fausse() {
+  mkdir -p "$essai/faux-$1"
+  printf '#!/bin/bash\n%s\n' "$2" > "$essai/faux-$1/$1"
+  chmod +x "$essai/faux-$1/$1"
 }
 
 # L'essai précédent peut avoir laissé l'app ouverte.
 pkill -f "^$app/Contents/MacOS/TaskManager" || true
 sleep 1
 rm -rf "$app"
-preparer 1001; preparer 1002; preparer 1003 casse
+preparer 1001; preparer 1002; preparer 1003 casse; preparer 1004; preparer 1005; preparer 1006
+# Modifiée après sa signature.
+echo "ajout" >> "$essai/1004/Task Manager.app/Contents/Resources/desinstaller.sh"
+chantier="/Applications/.Task Manager en cours"
+journal="$HOME/Library/Logs/Task Manager.log"
 ditto "$essai/1001/Task Manager.app" "$app"
 avant=$(exigence)
 grep -q 'certificate' <<< "$avant"
@@ -70,6 +86,8 @@ processus
 grep -q "avant la mise à jour" "$donnees/temoin-essai"
 [ "$(defaults read local.task-manager taille)" = 125 ]
 [ ! -e "$dossier/refusee" ]
+[ ! -e "$chantier" ]
+if grep -q "échange en deux temps" "$journal"; then echo "L'échange direct n'a pas marché." >&2; exit 1; fi
 [ "$(defaults read local.task-manager autorisationsRenouvelees)" = 1 ]
 echo "Mise à jour réussie, données conservées"
 
@@ -78,5 +96,36 @@ sleep 3
 [ "$(numero)" = 1002 ]
 [ "$(cat "$dossier/refusee")" = 1003 ]
 processus
+en_place 1002
+[ ! -e "$chantier" ]
 echo "Retour arrière réussi"
+
+if remplacer 1004; then echo "La version modifiée aurait dû être refusée." >&2; exit 1; fi
+sleep 3
+en_place 1002
+[ "$(cat "$dossier/refusee")" = 1004 ]
+processus
+echo "Version modifiée refusée"
+
+# Coupé pendant la copie : l'ancienne app est intacte.
+fausse ditto '/usr/bin/ditto "$1/Contents/MacOS" "$2/Contents/MacOS"; kill -KILL "$PPID"'
+if PATH="$essai/faux-ditto:$PATH" remplacer 1005; then echo "Le script aurait dû être coupé." >&2; exit 1; fi
+[ -e "$chantier" ]
+en_place 1002
+open "$app"; sleep 4
+# Coupé juste après l'échange : la nouvelle est déjà complète. Les restes de la coupure précédente ne gênent pas.
+fausse open 'kill -KILL "$PPID"'
+if PATH="$essai/faux-open:$PATH" remplacer 1005; then echo "Le script aurait dû être coupé." >&2; exit 1; fi
+en_place 1005
+open "$app"; sleep 4
+processus
+echo "Coupures sans perte de l'app"
+
+# Sans l'échange direct, le remplacement réussit aussi.
+fausse osascript 'exit 1'
+PATH="$essai/faux-osascript:$PATH" remplacer 1006
+en_place 1006
+grep -q "échange en deux temps" "$journal"
+[ ! -e "$chantier" ]
+echo "Échange en deux temps réussi"
 kill -TERM "$(processus)"

@@ -53,7 +53,8 @@ rm -rf "$HOME/Library/Preferences/$IDENTIFIANT.plist" \
        "$HOME/Library/HTTPStorages/$IDENTIFIANT" \
        "$HOME/Library/Saved Application State/$IDENTIFIANT.savedState" \
        "$HOME/Library/Logs/$NOM.log" \
-       "$HOME/Library/Application Support/$NOM" || probleme "Certains fichiers n'ont pas pu être supprimés."
+       "$HOME/Library/Application Support/$NOM" \
+       "$(dirname "$APP")/.$NOM en cours" || probleme "Certains fichiers n'ont pas pu être supprimés."
 dire "Réglages et fichiers supprimés"
 
 if [ -d "$APP" ]; then

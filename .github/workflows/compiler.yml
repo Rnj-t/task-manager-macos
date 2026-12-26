@@ -134,7 +134,10 @@ jobs:
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw "dist/Task Manager.app/Contents/Info.plist")
           ditto -c -k --keepParent "dist/Task Manager.app" dist/Task-Manager.zip
-          gh release create "v$version-$NUMERO" dist/Task-Manager.zip --target "$GITHUB_SHA" --title "$version ($NUMERO)" --generate-notes --latest
+          # Une ancienne compilation relancée ne doit pas repasser devant une version plus récente.
+          dernier=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.draft | not) | .tag_name | capture("^v.*-(?<n>[0-9]+)$") | .n | tonumber] | max // 0')
+          if [ "$NUMERO" -gt "$dernier" ]; then derniere=true; else derniere=false; fi
+          gh release create "v$version-$NUMERO" dist/Task-Manager.zip --target "$GITHUB_SHA" --title "$version ($NUMERO)" --generate-notes --latest="$derniere"
       - name: Rappeler le secret manquant
         if: steps.signature.outputs.publiable != 'oui'
         run: echo "::warning::Le secret CERTIFICAT est absent. L'app est compilée et essayée, mais pas publiée."

@@ -27,7 +27,6 @@ final class Updater {
     private struct Failure: Error { let message: String }
     private struct Staged {
         let app: URL
-        let folder: URL
         let release: Release
     }
 
@@ -52,8 +51,11 @@ final class Updater {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 16) { self.tick() }
         // La version précédente ne sert qu'au retour arrière, décidé dans les premières secondes.
+        // « precedente » vient des versions 0.9.3 et antérieures, l'autre dossier d'un remplacement coupé (remplacer.sh).
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
-            try? FileManager.default.removeItem(at: self.folder.appendingPathComponent("precedente"))
+            guard !self.isInstalling else { return }
+            let site = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(".Task Manager en cours")
+            for rest in [self.folder.appendingPathComponent("precedente"), site] { try? FileManager.default.removeItem(at: rest) }
         }
     }
 
@@ -130,20 +132,37 @@ final class Updater {
             let app = work.appendingPathComponent("Task Manager.app", isDirectory: true)
             guard unzip.terminationStatus == 0 else { throw Failure(message: "Le fichier téléchargé est illisible.") }
             try Self.verify(app, build: release.build)
-            return Staged(app: app, folder: work, release: release)
+            return Staged(app: app, release: release)
         }.value
+    }
+
+    /// La signature de cette app, que la nouvelle doit porter aussi.
+    private nonisolated static func ownRequirement() throws -> SecRequirement {
+        var own: SecCode?
+        var ownStatic: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecCodeCopySelf([], &own) == errSecSuccess, let own,
+              SecCodeCopyStaticCode(own, [], &ownStatic) == errSecSuccess, let ownStatic,
+              SecCodeCopyDesignatedRequirement(ownStatic, [], &requirement) == errSecSuccess, let requirement else {
+            throw Failure(message: "La signature n’a pas pu être lue.")
+        }
+        return requirement
+    }
+
+    /// La même, en toutes lettres, pour que le script de remplacement la contrôle à son tour.
+    private nonisolated static func ownRequirementText() throws -> String {
+        var text: CFString?
+        guard SecRequirementCopyString(try ownRequirement(), [], &text) == errSecSuccess, let text else {
+            throw Failure(message: "La signature n’a pas pu être lue.")
+        }
+        return text as String
     }
 
     /// La nouvelle app doit porter la même signature que celle-ci. Une compilation locale, sans certificat, ne se met donc pas à jour.
     private nonisolated static func verify(_ app: URL, build: Int) throws {
-        var own: SecCode?
-        var ownStatic: SecStaticCode?
-        var requirement: SecRequirement?
+        let requirement = try ownRequirement()
         var new: SecStaticCode?
-        guard SecCodeCopySelf([], &own) == errSecSuccess, let own,
-              SecCodeCopyStaticCode(own, [], &ownStatic) == errSecSuccess, let ownStatic,
-              SecCodeCopyDesignatedRequirement(ownStatic, [], &requirement) == errSecSuccess, let requirement,
-              SecStaticCodeCreateWithPath(app as CFURL, [], &new) == errSecSuccess, let new else {
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &new) == errSecSuccess, let new else {
             throw Failure(message: "La signature n’a pas pu être lue.")
         }
         let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
@@ -166,14 +185,12 @@ final class Updater {
             guard let script = Bundle.main.url(forResource: "remplacer", withExtension: "sh") else {
                 throw Failure(message: "Cette version ne sait pas se remplacer.")
             }
-            // Hors de l'app, qui va être déplacée.
-            let copy = staged.folder.appendingPathComponent("remplacer.sh")
-            try? FileManager.default.removeItem(at: copy)
-            try FileManager.default.copyItem(at: script, to: copy)
+            // Le texte entier est donné à bash : il ne dépend plus d'un fichier, alors que l'app va être déplacée.
+            let text = try String(contentsOf: script, encoding: .utf8)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [copy.path, String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath,
-                                 staged.app.path, folder.path, String(staged.release.build)]
+            process.arguments = ["-c", text, "remplacer.sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath,
+                                 staged.app.path, folder.path, String(staged.release.build), try Self.ownRequirementText()]
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
