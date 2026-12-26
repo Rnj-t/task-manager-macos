@@ -279,7 +279,9 @@ enum Verification {
         prefs.reglette = .bord
         let reglages = Reglages()
         reglages.ouvrir(.taille)
+        let active = attendreQue { NSApp.isActive }
         attendre(0.6)
+        print("réglages à 200 % : app \(active ? "active" : "inactive")")
         photographier("28-taille-200-reglages")
         // Vrai clic sur « 100 % », aux mesures du design : le réglage doit rester sous le pointeur.
         if let c = reglages.cadre {

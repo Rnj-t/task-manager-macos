@@ -32,6 +32,10 @@ enum VerificationNatif {
         f.vitrer(contenu, rayon: 32)
         let zone = ecran.visibleFrame
         f.cadreVerre = NSRect(x: (zone.midX - largeur / 2).rounded(), y: (zone.midY - contenu.frame.height / 2).rounded(), width: largeur, height: contenu.frame.height)
+        // Le panneau s'affiche toujours au-dessus d'une autre app : la planche aussi, sinon rien ne grise.
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+        NSApp.deactivate()
+        _ = Verification.attendreQue { !NSApp.isActive }
         f.makeKeyAndOrderFront(nil)
         Verification.attendre(1)
         // Une fois dans la fenêtre, la sélection connaît sa taille.

@@ -60,11 +60,19 @@ class FenetreVerre: Flottante {
         // macOS peut refuser l'activation d'une app sans icône dans le Dock : la fenêtre passe quand même devant.
         orderFrontRegardless()
         NSApp.activate()
-        // La première demande est souvent ignorée, et les contrôles de macOS restent gris tant que l'app n'est pas active.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+        insister()
+    }
+
+    /// Une demande est parfois ignorée, et les contrôles de macOS restent gris tant que l'app n'est pas active.
+    /// On la répète donc pendant l'ouverture, puis on s'arrête pour ne pas reprendre la main à une autre app.
+    private func insister(_ essai: Int = 0) {
+        let delais = [0.05, 0.1, 0.15, 0.2, 0.3]
+        guard essai < delais.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delais[essai]) { [weak self] in
             guard let self, isVisible, !NSApp.isActive else { return }
-            NSApp.activate()
-            makeKey()
+            NSApp.activate(ignoringOtherApps: true)
+            makeKeyAndOrderFront(nil)
+            insister(essai + 1)
         }
     }
 }

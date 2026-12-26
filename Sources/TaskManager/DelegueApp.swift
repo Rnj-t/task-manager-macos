@@ -88,6 +88,8 @@ final class DelegueApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let apps = Set(fenetres.map(\.pid)).count
         let entete = NSMenuItem(title: Identite.nom, action: nil, keyEquivalent: "")
         entete.image = Icone.image(32)
+        // macOS 27 cache les images des menus tant qu’on ne demande pas à les voir.
+        entete.preferredImageVisibility = .visible
         entete.subtitle = (enPause ? "En pause" : "\(fenetres.count) fenêtre\(fenetres.count > 1 ? "s" : ""), \(apps) app\(apps > 1 ? "s" : "")")
         menu.addItem(entete)
         menu.autoenablesItems = false
