@@ -117,6 +117,7 @@ enum VerificationActions {
         }
 
         masquerEtBloquer()
+        panneauOuvert(dossier)
 
         // Une longue liste.
         let notes = (1...15).map { URL(fileURLWithPath: "\(dossier)/Note \($0).txt") }
@@ -251,6 +252,52 @@ enum VerificationActions {
         panneau.rangerActive(.gauche)
         controler("un rangement réussi l'annonce", Message.partage.phrase?.hasSuffix("rangée à gauche") == true)
         Message.partage.cacher()
+    }
+
+    /// Panneau ouvert : la sélection reste sur la fenêtre choisie quand la liste change, et une nouvelle fenêtre reçoit son image.
+    private static func panneauOuvert(_ dossier: String) {
+        Verification.deplacerSouris(700, 40)
+        let panneau = Panneau(service: service)
+        Lentille.redressements = 0
+        panneau.ouvrir(auClavier: true)
+        controler("la sélection est sur la fenêtre choisie à l'ouverture", panneau.selectionEnPlace)
+        let calculette = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").first
+        calculette?.hide()
+        Verification.attendre(2)
+        controler("elle y reste quand une app est masquée", panneau.selectionEnPlace)
+        Verification.photographier("16e-selection-apres-masquage")
+        calculette?.unhide()
+        Verification.attendre(1.5)
+        controler("elle y reste quand l'app revient", panneau.selectionEnPlace)
+        print("  sélections redressées : \(Lentille.redressements)")
+
+        // Ouverte sans passer devant : macOS n'annonce aucun changement d'app.
+        let arrivee = URL(fileURLWithPath: "\(dossier)/Arrivee.txt")
+        try? "arrivee".write(to: arrivee, atomically: true, encoding: .utf8)
+        let reglages = NSWorkspace.OpenConfiguration()
+        reglages.activates = false
+        NSWorkspace.shared.open([arrivee], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: reglages)
+        controler("une fenêtre apparue panneau ouvert est listée", panneau.cleDuTitre("Arrivee") != nil)
+        controler("elle reçoit son aperçu", panneau.cleDuTitre("Arrivee").map(panneau.aUnApercu) == true)
+        controler("la sélection suit toujours la fenêtre choisie", panneau.selectionEnPlace)
+        Verification.photographier("16f-fenetre-apparue")
+        panneau.mettreEnPause(true)
+        Verification.attendre(1)
+
+        guard let ecran = NSScreen.screens.first, let f = devant() else { return controler("une fenêtre pour l'aperçu", false) }
+        let apercu = ApercuBureau()
+        func montrer() { apercu.montrer(f, toutes: service.fenetresVisibles(), sur: ecran, eviter: NSRect(x: 0, y: 0, width: 400, height: 400)) }
+        montrer()
+        Verification.attendre(0.02)
+        let enCours = !apercu.visible && !apercu.gardeLeBureau
+        apercu.cacher()
+        Verification.attendre(3)
+        controler("fermé pendant la capture, l'aperçu ne garde pas l'image du bureau", enCours && !apercu.gardeLeBureau && !apercu.visible)
+        montrer()
+        controler("l'aperçu suivant s'affiche", apercu.visible && apercu.gardeLeBureau)
+        apercu.cacher()
+        controler("fermé, il oublie l'image du bureau", !apercu.gardeLeBureau)
+        Verification.attendre(1)
     }
 
     private static func bilan() -> Bool {

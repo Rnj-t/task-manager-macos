@@ -10,6 +10,8 @@ final class ApercuBureau {
     /// Souligne, sur son écran, la fenêtre montrée en réduction sur celui du panneau.
     private var contour: Flottante?
     private var tour = 0
+    /// Change à chaque fermeture : une image du bureau prise avant ne sert plus.
+    private var seance = 0
     private(set) var visible = false
 
     private static var fondu: Double { Preferences.partagees.sansMouvement ? 0.12 : 0.18 }
@@ -17,7 +19,7 @@ final class ApercuBureau {
     /// `eviter` : zone couverte par le panneau, à laisser libre.
     func montrer(_ cible: Fenetre, toutes: [Fenetre], sur ecran: NSScreen, eviter: NSRect) {
         tour += 1
-        let courant = tour
+        let courant = tour, seance = self.seance
         guard !cible.reduite || Apercus.autorises else { return cacher() }
         if let autre = Ecrans.principal(de: cible), autre != ecran { return montrerAilleurs(cible, de: autre, sur: ecran, eviter: eviter) }
         entourer(nil)
@@ -27,7 +29,7 @@ final class ApercuBureau {
         }
         Task { @MainActor in
             if self.fond?.ecran != ecran {
-                guard let image = await Apercus.bureau(ecran) else { return }
+                guard let image = await Apercus.bureau(ecran), seance == self.seance else { return }
                 self.fond = (ecran, image)
             }
             guard let image = await Apercus.grande(identifiant), courant == self.tour, let fond = self.fond else { return }
@@ -107,6 +109,7 @@ final class ApercuBureau {
 
     /// Pour les vérifications automatiques : la réduction montrée, et la fenêtre entourée.
     private(set) var cadre: NSRect?
+    var gardeLeBureau: Bool { fond != nil }
     private(set) var cadreContour: NSRect?
 
     /// Zone où une fenêtre serait rangée.
@@ -118,6 +121,7 @@ final class ApercuBureau {
 
     func cacher() {
         tour += 1
+        seance += 1
         visible = false
         fond = nil
         cadre = nil

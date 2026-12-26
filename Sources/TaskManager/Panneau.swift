@@ -387,6 +387,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         fenetre.layoutIfNeeded()
         fenetre.displayIfNeeded()
         CATransaction.flush()
+        contenu.verifierSelection()
     }
 
     private func glisser(vers visible: CGFloat, _ reglage: ReglageRessort, fin: @escaping () -> Void = {}) {
@@ -454,6 +455,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         glisser(vers: largeur + Self.ecart, .ouverture)
         surveiller()
         completer()
+        chargerApercus()
+    }
+
+    /// Demande les images qui manquent : à l'ouverture, puis quand une fenêtre apparaît.
+    private func chargerApercus() {
         apercus.charger(etat.fenetres, points: 184 * k) { [weak self] identifiant in
             guard let self, let f = self.etat.fenetres.first(where: { $0.identifiant == identifiant }) else { return }
             self.contenu.poser(self.apercus.image(de: f), sur: identifiant)
@@ -508,8 +514,18 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         surveillance?.invalidate()
         var dejaEntre = !ouvertAuClavier
         var dernierDedans: NSPoint?
+        var connues = Set(service.fenetresVisibles().compactMap(\.identifiant)), releves = 0
         surveillance = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self, let ecran = self.ecran else { return }
+            // Une app déjà active n'annonce pas ses nouvelles fenêtres : un relevé par seconde les trouve.
+            releves += 1
+            if releves % 10 == 0, self.bulle == nil {
+                let actuelles = Set(self.service.fenetresVisibles().compactMap(\.identifiant))
+                if actuelles != connues {
+                    connues = actuelles
+                    self.recharger()
+                }
+            }
             let souris = NSEvent.mouseLocation
             var zone = self.fenetre.cadreVerre.insetBy(dx: -16, dy: -24)
             zone = zone.union(NSRect(x: self.cote == .gauche ? ecran.frame.minX - 2 : ecran.frame.maxX - 2, y: zone.midY, width: 4, height: 1))
@@ -575,7 +591,10 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
             guard let self, courant == self.tourTitres, self.estOuvert || !self.prefs.reglette.auSurvol,
                   completees != self.etat.fenetres else { return }
             self.etat.fenetres = completees
-            if self.estOuvert { self.afficher() } else if !self.glissement.enCours { self.poserAuRepos() }
+            if self.estOuvert {
+                self.afficher()
+                self.chargerApercus()
+            } else if !self.glissement.enCours { self.poserAuRepos() }
         }
     }
 
@@ -583,6 +602,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         actualiserListe()
         afficher()
         completer()
+        chargerApercus()
     }
 
     private func afficher() {
@@ -839,6 +859,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         guard !contenu.selectionEnMouvement, let c = etat.chaude.flatMap(contenu.cadre(de:)) else { return false }
         return contenu.selection.insetBy(dx: -1, dy: -1).contains(c)
     }
+    func aUnApercu(_ cle: String) -> Bool { contenu.aUnApercu(cle) }
     var recentesVisibles: Bool { contenu.cibles.contains { $0.cle.hasPrefix("r:") } }
     func cleDuTitre(_ debut: String) -> String? {
         contenu.cibles.first { !$0.cle.hasPrefix("r:") && $0.fenetre.libelle.hasPrefix(debut) }?.cle

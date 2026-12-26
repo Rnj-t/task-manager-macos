@@ -67,6 +67,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         defilement.hasVerticalScroller = false
         defilement.verticalScrollElasticity = .automatic
         defilement.wantsLayer = true
+        liste.addSubview(lentille)
         for vue in [defilement, champ, goutte, corps, pied] { addSubview(vue) }
     }
 
@@ -137,7 +138,8 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         m.avecRecentes = !recentes.isEmpty
         let plan = Disposition.planifier(groupes, m)
         corps.subviews.forEach { $0.removeFromSuperview() }
-        liste.subviews.forEach { $0.removeFromSuperview() }
+        // La sélection reste en place : la retirer et la remettre lui ferait perdre son sens vertical.
+        for vue in liste.subviews where vue !== lentille { vue.removeFromSuperview() }
         cibles = []
         vues = [:]
         entrants = []
@@ -156,7 +158,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         var y = Self.debord + CGFloat(m.recentes)
         for (i, carte) in plan.cartes.enumerated() {
             let fond = Pastille(.carte, rayon: 18, frame: NSRect(x: x, y: y + CGFloat(carte.y), width: utile, height: CGFloat(carte.hauteur)))
-            poser(fond, rang: i + 1)
+            poser(fond, rang: i + 1, sousLaSelection: true)
         }
         // Les filets commencent sous le titre, pas sous la vignette.
         let retrait = LigneFenetre.debutTitre(hauteur: CGFloat(m.hauteurLigne), avecApercu: etat.avecApercus)
@@ -165,11 +167,10 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
                 let gauche = x + CGFloat(m.marge) + retrait
                 let cadre = NSRect(x: gauche, y: y + CGFloat(haut), width: x + utile - CGFloat(m.marge) - 12 - gauche, height: 1)
                 let filet = Filet(frame: cadre, entre: groupe.fenetres[j].cle, et: groupe.fenetres[j + 1].cle)
-                poser(filet, rang: i + 1)
+                poser(filet, rang: i + 1, sousLaSelection: true)
                 filets.append(filet)
             }
         }
-        liste.addSubview(lentille)
 
         if !recentes.isEmpty {
             poserTitre("Récentes", y: Self.debord)
@@ -271,8 +272,8 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
 
     func oublierAutorisations() { autorisations = [:] }
 
-    private func poser(_ vue: NSView, rang: Int) {
-        liste.addSubview(vue)
+    private func poser(_ vue: NSView, rang: Int, sousLaSelection: Bool = false) {
+        if sousLaSelection { liste.addSubview(vue, positioned: .below, relativeTo: lentille) } else { liste.addSubview(vue) }
         entrants.append((vue, rang))
     }
 
@@ -347,7 +348,11 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         for vue in vues.values where vue.fenetre.identifiant == identifiant { vue.poser(image) }
     }
 
+    /// À appeler une fois les vues à l'écran.
+    func verifierSelection() { lentille.verifierSens() }
+
     // Pour les vérifications automatiques.
+    func aUnApercu(_ cle: String) -> Bool { vues[cle]?.vignette.image != nil }
     var selection: NSRect { lentille.convert(lentille.cadreAffiche, to: self) }
     var selectionEnMouvement: Bool { lentille.enMouvement }
 

@@ -6,6 +6,8 @@ import ScreenCaptureKit
 final class Apercus {
     private var images: [UInt32: NSImage] = [:]
     private var tour = 0
+    /// Fenêtres dont l'image est déjà demandée.
+    private var attendues: Set<UInt32> = []
 
     static var autorises: Bool { CGPreflightScreenCaptureAccess() }
 
@@ -22,15 +24,20 @@ final class Apercus {
     func oublier() {
         tour += 1
         images = [:]
+        attendues = []
     }
 
-    /// Prend une petite image de chaque fenêtre, l'une après l'autre. `nouvelle` est appelée sur le fil principal.
+    /// Prend une petite image de chaque fenêtre qui n'en a pas encore, l'une après l'autre. `nouvelle` est appelée sur le fil principal.
     func charger(_ fenetres: [Fenetre], points: CGFloat, nouvelle: @escaping (UInt32) -> Void) {
         guard Self.autorises else { return }
+        let voulues = fenetres.compactMap(\.identifiant).filter { images[$0] == nil }
+        guard !attendues.isSuperset(of: voulues) else { return }
         tour += 1
         let courant = tour
-        let voulues = fenetres.compactMap(\.identifiant)
+        attendues = Set(voulues)
         Task { @MainActor in
+            // Une image manquée pourra être redemandée.
+            defer { if courant == self.tour { self.attendues = [] } }
             guard let contenu = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else { return }
             for identifiant in voulues {
                 guard courant == self.tour else { return }

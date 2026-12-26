@@ -12,6 +12,8 @@ final class Lentille: VueRetournee {
     private var but: NSRect?
     private var cle: String?
     private var rayon: CGFloat = 12
+    /// Sens vertical des couches au dernier dessin.
+    private var sens: Bool?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -29,6 +31,24 @@ final class Lentille: VueRetournee {
         peindre()
     }
 
+    override func layout() {
+        super.layout()
+        verifierSens()
+    }
+
+    /// macOS ne fixe le sens vertical d'une couche qu'une fois ses vues en place. Dessinée avant, la sélection serait à l'envers.
+    func verifierSens() {
+        guard but != nil, let sens, let couche = layer, couche.contentsAreFlipped() != sens else { return }
+        peindre()
+        #if ESSAIS
+        Self.redressements += 1
+        #endif
+    }
+
+    #if ESSAIS
+    static var redressements = 0
+    #endif
+
     /// `cadre` est exprimé dans la vue parente, que la lentille recouvre. Sans cadre, elle s'éteint.
     /// `glisse` : au clavier, elle va d'un élément à l'autre au lieu de s'allumer sur place.
     func viser(_ cadre: NSRect?, cle: String?, rayon: CGFloat, glisse: Bool) {
@@ -40,6 +60,7 @@ final class Lentille: VueRetournee {
             return cadence.arreter()
         }
         self.rayon = rayon
+        DispatchQueue.main.async { [weak self] in self?.verifierSens() }
         // La liste vient peut-être d'être refaite, ou la teinte de changer.
         if cle == ancienne, cadre == avant { return peindre() }
         let anime = !Preferences.partagees.sansMouvement
@@ -93,6 +114,7 @@ final class Lentille: VueRetournee {
         // Agrandie, la couche compte en points de l'écran alors que la vue garde les mesures du design.
         let k = couche.bounds.width / bounds.width
         let versLeBas = couche.contentsAreFlipped()
+        sens = versLeBas
         surface.peindre(cadre, rayon: rayon, leve: leve, k: k, versLeBas: versLeBas, sombre: effectiveAppearance.estSombre) { r in
             CGRect(x: r.minX * k, y: (versLeBas ? r.minY : self.bounds.height - r.maxY) * k, width: r.width * k, height: r.height * k)
         }
