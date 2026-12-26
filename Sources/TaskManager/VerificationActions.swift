@@ -116,6 +116,8 @@ enum VerificationActions {
             controler("fermer encore ne touche pas l'autre fenêtre", !encore && voisine.map(visible) == true)
         }
 
+        masquerEtBloquer()
+
         // Une longue liste.
         let notes = (1...15).map { URL(fileURLWithPath: "\(dossier)/Note \($0).txt") }
         for n in notes { try? "note".write(to: n, atomically: true, encoding: .utf8) }
@@ -196,6 +198,54 @@ enum VerificationActions {
         controler("le bord passe à droite avec Stage Manager", surfaces().contains { $0.midX > ecran.frame.midX })
         stageManager(false)
         return bilan()
+    }
+
+    /// Une app masquée avec ⌘H, puis la même qui ne répond plus.
+    private static func masquerEtBloquer() {
+        guard let calculette = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator").first,
+              let f = service.fenetresVisibles().first(where: { $0.pid == calculette.processIdentifier }) else {
+            return controler("trouver la calculette", false)
+        }
+        let pid = f.pid
+        func masquees() -> [Fenetre] { service.fenetresAilleurs().filter { $0.pid == pid } }
+        calculette.hide()
+        controler("⌘H retire la fenêtre de l'écran", calculette.isHidden && !visible(f))
+        print("app masquée, avant sa réponse : \(masquees().map { ($0.identifiant ?? 0, $0.titre ?? "", $0.cadre) }), bureau \(String(describing: f.identifiant.flatMap(Bureaux.espace)))")
+        controler("la fenêtre masquée reste dans la liste", masquees().contains { $0.identifiant == f.identifiant && $0.masquee })
+        var liste: [Fenetre]?
+        service.completer(service.fenetresVisibles() + service.fenetresAilleurs()) { liste = $0 }
+        controler("elle y est une seule fois", liste?.filter { $0.pid == pid }.map(\.identifiant) == [f.identifiant])
+        touche(kVK_Space, [.maskControl, .maskAlternate])
+        Verification.attendre(2)
+        Verification.photographier("16c-app-masquee")
+        touche(kVK_Escape, [])
+        Verification.attendre(1)
+        if let masquee = masquees().first(where: { $0.identifiant == f.identifiant }) { service.basculer(vers: masquee) }
+        controler("la choisir la réaffiche devant", !calculette.isHidden && devant()?.identifiant == f.identifiant)
+        controler("elle n'est plus indiquée masquée", masquees().isEmpty)
+
+        // Un panneau en pause : seuls le rangement et son message sont essayés.
+        let panneau = Panneau(service: service)
+        panneau.mettreEnPause(true)
+        let autre = service.fenetresVisibles().first { $0.pid != pid && $0.app == "TextEdit" }
+        controler("trouver une fenêtre d'une autre app", autre != nil)
+        kill(pid, SIGSTOP)
+        var ordre: [String] = []
+        service.completer(service.fenetresVisibles()) { _ in ordre.append("lecture") }
+        if let autre { service.agir(.reduire(false), sur: autre) { _ in ordre.append("action") } }
+        controler("une app bloquée ne retarde pas les autres", ordre == ["action", "lecture"])
+        print("  ordre des réponses : \(ordre)")
+        Message.partage.cacher()
+        panneau.rangerActive(.gauche)
+        controler("rien n'est annoncé avant la réponse", Message.partage.phrase == nil)
+        controler("un rangement qui échoue le dit", Message.partage.phrase?.hasPrefix("Rangement impossible") == true)
+        Verification.photographier("16d-rangement-impossible")
+        kill(pid, SIGCONT)
+        Verification.attendre(2)
+        Message.partage.cacher()
+        panneau.rangerActive(.gauche)
+        controler("un rangement réussi l'annonce", Message.partage.phrase?.hasSuffix("rangée à gauche") == true)
+        Message.partage.cacher()
     }
 
     private static func bilan() -> Bool {

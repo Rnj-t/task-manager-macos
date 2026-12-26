@@ -3,9 +3,13 @@ import ApplicationServices
 import Noyau
 
 /// Lit les fenêtres ouvertes et bascule vers l'une d'elles.
-/// Les appels aux autres apps passent par une file à part : une app bloquée ne fige pas la liste.
+/// Les appels aux autres apps passent par des files à part : une app bloquée ne fige pas la liste.
 final class ServiceFenetres {
-    private let file = DispatchQueue(label: "local.task-manager.fenetres", qos: .userInitiated)
+    private let lecture = DispatchQueue(label: "local.task-manager.lecture", qos: .userInitiated)
+    /// Une file par app pour agir : la lecture ou une autre app bloquée ne retardent pas la bascule.
+    private var files: [pid_t: DispatchQueue] = [:]
+    /// Surfaces d'apps masquées qui ne sont pas des fenêtres à montrer, d'après ces apps.
+    private var ecartees: [UInt32: pid_t] = [:]
     private static let delaiMaximal: Float = 0.25
     /// Fermetures demandées il y a moins d'une seconde.
     private var fermetures: Set<String> = []
@@ -22,20 +26,33 @@ final class ServiceFenetres {
         }
     }
 
-    /// Fenêtres des autres bureaux, y compris les apps en plein écran.
+    /// Fenêtres des autres bureaux, y compris les apps en plein écran, puis celles des apps masquées.
     func fenetresAilleurs() -> [Fenetre] {
         let plan = Bureaux.plan()
-        guard plan.noms.count > 1 else { return [] }
+        var masquees: [pid_t: Bool] = [:]
+        func estMasquee(_ pid: pid_t) -> Bool {
+            if let connue = masquees[pid] { return connue }
+            let oui = NSRunningApplication(processIdentifier: pid)?.isHidden ?? false
+            masquees[pid] = oui
+            return oui
+        }
+        ecartees = ecartees.filter { estMasquee($0.value) }
         let moi = ProcessInfo.processInfo.processIdentifier
         let ignorees = Preferences.partagees.appsIgnorees
-        return Self.lire([.optionAll, .excludeDesktopElements], horsEcran: true).compactMap { f in
-            guard f.pid != moi, !Self.estIgnoree(f.pid, ignorees), let id = f.identifiant,
-                  let espace = Bureaux.espace(de: id), !plan.actifs.contains(espace), let nom = plan.noms[espace] else { return nil }
+        let toutes = Self.lire([.optionAll, .excludeDesktopElements], horsEcran: true).compactMap { f -> Fenetre? in
+            guard f.pid != moi, !Self.estIgnoree(f.pid, ignorees), let id = f.identifiant, ecartees[id] == nil else { return nil }
+            let espace = Bureaux.espace(de: id)
             var f = f
-            f.lieu = nom
-            f.autreBureau = true
-            return f
+            f.masquee = estMasquee(f.pid)
+            if plan.noms.count > 1, let espace, !plan.actifs.contains(espace), let nom = plan.noms[espace] {
+                f.lieu = nom
+                f.autreBureau = true
+                return f
+            }
+            // Une app masquée garde aussi des surfaces invisibles, sans titre ni bureau.
+            return f.masquee && (espace != nil || !(f.titre ?? "").isEmpty) ? f : nil
         }
+        return toutes.filter { !$0.masquee } + toutes.filter(\.masquee)
     }
 
     /// Identifiants de toutes les fenêtres ouvertes, autres bureaux compris.
@@ -82,16 +99,22 @@ final class ServiceFenetres {
             return Autorisations.peutControler(identifiant)
         }.map { (pid: $0.processIdentifier, nom: $0.localizedName ?? "App") }
 
-        file.async {
+        lecture.async {
             var resultat = fenetres
+            var ecartees: [UInt32: pid_t] = [:]
             var reduites: [Fenetre] = []
             for app in apps {
-                let elements = Self.fenetresAX(app.pid)
+                guard let elements = Self.fenetresAX(app.pid) else { continue }
                 let candidates = elements.map(Self.candidate)
                 for i in resultat.indices where resultat[i].pid == app.pid && (resultat[i].titre ?? "").isEmpty {
                     if let j = Correspondance.trouver(resultat[i], parmi: candidates) {
                         resultat[i].titre = candidates[j].titre
                     }
+                }
+                let sorties = zip(elements, candidates).filter { !Self.estReduite($0.0) }.map(\.1)
+                // Une app ne donne que ses fenêtres du bureau affiché : on ne juge pas celles des autres bureaux.
+                for f in resultat where f.pid == app.pid && f.masquee && !f.autreBureau {
+                    if let id = f.identifiant, Correspondance.trouver(f, parmi: sorties) == nil { ecartees[id] = f.pid }
                 }
                 for (element, candidate) in zip(elements, candidates) where Self.estReduite(element) {
                     var reduite = Fenetre(
@@ -102,26 +125,40 @@ final class ServiceFenetres {
                     reduites.append(reduite)
                 }
             }
-            DispatchQueue.main.async { ensuite(resultat + Fenetre.distinguer(reduites)) }
+            resultat.removeAll { $0.identifiant.map { ecartees[$0] != nil } ?? false }
+            DispatchQueue.main.async {
+                self.ecartees.merge(ecartees) { $1 }
+                ensuite(resultat + Fenetre.distinguer(reduites))
+            }
         }
     }
 
     // MARK: Bascule
 
+    /// À appeler sur le fil principal.
+    private func file(_ pid: pid_t) -> DispatchQueue {
+        if let file = files[pid] { return file }
+        files = files.filter { NSRunningApplication(processIdentifier: $0.key) != nil }
+        let file = DispatchQueue(label: "local.task-manager.app.\(pid)", qos: .userInitiated)
+        files[pid] = file
+        return file
+    }
+
     /// Passe à la fenêtre. Sans autorisation pour cette app, ou en cas de doute, active seulement l'app.
     func basculer(vers fenetre: Fenetre) {
         guard let app = NSRunningApplication(processIdentifier: fenetre.pid) else { return }
         let autorisee = app.bundleIdentifier.map(Autorisations.peutControler) ?? false
-        file.async {
+        file(fenetre.pid).async {
             let reussi = autorisee && Self.mettreAuPremierPlan(fenetre)
             if !reussi { DispatchQueue.main.async { Self.activer(app) } }
         }
     }
 
     private static func mettreAuPremierPlan(_ fenetre: Fenetre) -> Bool {
-        let elements = fenetresAX(fenetre.pid).filter { estReduite($0) == fenetre.reduite }
+        let elements = (fenetresAX(fenetre.pid) ?? []).filter { estReduite($0) == fenetre.reduite }
         guard let indice = Correspondance.trouver(fenetre, parmi: elements.map(candidate)) else { return false }
         let element = elements[indice]
+        if fenetre.masquee { demasquer(fenetre.pid) }
         if fenetre.reduite {
             AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         }
@@ -130,6 +167,12 @@ final class ServiceFenetres {
         let app = AXUIElementCreateApplication(fenetre.pid)
         AXUIElementSetMessagingTimeout(app, delaiMaximal)
         return AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue) == .success
+    }
+
+    private static func demasquer(_ pid: pid_t) {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, delaiMaximal)
+        AXUIElementSetAttributeValue(app, kAXHiddenAttribute as CFString, kCFBooleanFalse)
     }
 
     // MARK: Actions
@@ -156,7 +199,7 @@ final class ServiceFenetres {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.fermetures.remove(cle) }
         }
         let anime = !Preferences.partagees.sansMouvement
-        file.async {
+        file(fenetre.pid).async {
             let reussi = Self.executer(action, sur: fenetre, anime: anime)
             DispatchQueue.main.async {
                 // Après un échec, on peut réessayer tout de suite.
@@ -167,7 +210,7 @@ final class ServiceFenetres {
     }
 
     private static func executer(_ action: Action, sur fenetre: Fenetre, anime: Bool) -> Bool {
-        let elements = fenetresAX(fenetre.pid).filter { estReduite($0) == fenetre.reduite }
+        let elements = (fenetresAX(fenetre.pid) ?? []).filter { estReduite($0) == fenetre.reduite }
         var strict = false
         if case .fermer = action { strict = true }
         guard let indice = Correspondance.trouver(fenetre, parmi: elements.map(candidate), strict: strict) else { return false }
@@ -180,6 +223,7 @@ final class ServiceFenetres {
         case .reduire(let oui):
             return AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, oui ? kCFBooleanTrue : kCFBooleanFalse) == .success
         case .placer(let cadre):
+            if fenetre.masquee { demasquer(fenetre.pid) }
             if fenetre.reduite {
                 AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
             } else if anime, let depart = candidate(element).cadre {
@@ -192,8 +236,17 @@ final class ServiceFenetres {
             // La taille d'abord et après : une app peut la limiter tant que la fenêtre touche un bord.
             AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, t)
             let place = AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, p) == .success
-            return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, t) == .success && place
+            let ajustee = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, t) == .success
+            // Une fenêtre de taille fixe est bien rangée dès qu'elle est à sa place.
+            return place && (ajustee || !tailleModifiable(element))
         }
+    }
+
+    /// Vrai aussi quand l'app ne répond pas : dans le doute, le rangement n'est pas réussi.
+    private static func tailleModifiable(_ element: AXUIElement) -> Bool {
+        var modifiable = DarwinBoolean(true)
+        guard AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &modifiable) == .success else { return true }
+        return modifiable.boolValue
     }
 
     /// Mène la fenêtre à sa place en 280 ms. L'app concernée redessine à chaque étape :
@@ -230,10 +283,14 @@ final class ServiceFenetres {
 
     // MARK: Lecture d'une app
 
-    private static func fenetresAX(_ pid: pid_t) -> [AXUIElement] {
+    /// Nil si l'app ne répond pas.
+    private static func fenetresAX(_ pid: pid_t) -> [AXUIElement]? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, delaiMaximal)
-        let fenetres = valeur(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        var resultat: CFTypeRef?
+        let reponse = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &resultat)
+        guard reponse == .success || reponse == .noValue else { return nil }
+        let fenetres = resultat as? [AXUIElement] ?? []
         fenetres.forEach { AXUIElementSetMessagingTimeout($0, delaiMaximal) }
         return fenetres
     }
@@ -262,7 +319,7 @@ final class ServiceFenetres {
     }
 
     /// Identifiants que l'app donne pour ses fenêtres.
-    static func identifiantsPourEssai(_ pid: pid_t) -> [UInt32?] { fenetresAX(pid).map(identifiant(de:)) }
+    static func identifiantsPourEssai(_ pid: pid_t) -> [UInt32?] { (fenetresAX(pid) ?? []).map(identifiant(de:)) }
 
     private static func candidate(_ element: AXUIElement) -> Candidate {
         var origine = CGPoint.zero

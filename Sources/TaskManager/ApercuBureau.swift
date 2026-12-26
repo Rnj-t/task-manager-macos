@@ -40,7 +40,7 @@ final class ApercuBureau {
             cadre.origin.x = PlaceApercu.abscisse(x, largeur: cadre.width, panneau: aGauche ? .gauche : .droite,
                                                   limite: aGauche ? zone.minX : zone.maxX, ecran: taille.width)
             cadre.origin.y = PlaceApercu.ramener(cadre.minY, taille: cadre.height, ecran: taille.height)
-            let silhouettes = toutes.filter { $0.cle != cible.cle && !$0.reduite && !$0.autreBureau }.map { self.local($0.cadre, ecran) }
+            let silhouettes = toutes.filter { $0.cle != cible.cle && !$0.rentree && !$0.autreBureau }.map { self.local($0.cadre, ecran) }
             self.afficher(VueApercu(fond: fond.image, silhouettes: silhouettes, cadre: cadre, image: image, lieu: cible.lieu, bureau: cible.autreBureau, echelle: Preferences.partagees.echelle(sur: ecran)), ecran)
         }
     }
@@ -50,7 +50,7 @@ final class ApercuBureau {
         let visible = ecran.visibleFrame.offsetBy(dx: -ecran.frame.minX, dy: -ecran.frame.minY)
         let zone = libre(ecran, eviter).intersection(visible.insetBy(dx: 0, dy: 16))
         let panneau: Bord = eviter.midX < ecran.frame.midX ? .gauche : .droite
-        let sansBureau = !cible.autreBureau && !cible.reduite
+        let sansBureau = !cible.autreBureau && !cible.rentree
         Task { @MainActor in
             var image: NSImage?
             if let identifiant = cible.identifiant { image = await Apercus.grande(identifiant) }

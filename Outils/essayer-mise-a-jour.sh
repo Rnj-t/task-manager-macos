@@ -10,11 +10,11 @@ mkdir "$dossier"
 exigence() { codesign -d -r- "$app" 2>/dev/null; }
 numero() { plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"; }
 processus() { pgrep -f "^$app/Contents/MacOS/TaskManager"; }
-# Copie l'app compilée sous un autre numéro. Avec « casse », elle s'arrête dès le lancement.
+# Copie l'app compilée sous un autre numéro. Avec « casse », elle s'arrête dès le lancement. Avec « essais », c'est l'app d'essai.
 preparer() {
   local copie="$essai/$1/Task Manager.app"
   mkdir "$essai/$1"
-  ditto "dist/Task Manager.app" "$copie"
+  if [ "${2:-}" = essais ]; then ditto "dist/essais/Task Manager.app" "$copie"; else ditto "dist/Task Manager.app" "$copie"; fi
   plutil -replace CFBundleVersion -string "$1" "$copie/Contents/Info.plist"
   if [ "${2:-}" = casse ]; then cp /usr/bin/false "$copie/Contents/MacOS/TaskManager"; fi
   Outils/signer.sh "$copie"
@@ -50,7 +50,7 @@ fausse() {
 pkill -f "^$app/Contents/MacOS/TaskManager" || true
 sleep 1
 rm -rf "$app"
-preparer 1001; preparer 1002; preparer 1003 casse; preparer 1004; preparer 1005; preparer 1006
+preparer 1001; preparer 1002; preparer 1003 casse; preparer 1004; preparer 1005; preparer 1006; preparer 1007 essais; preparer 1008
 # Modifiée après sa signature.
 echo "ajout" >> "$essai/1004/Task Manager.app/Contents/Resources/desinstaller.sh"
 chantier="/Applications/.Task Manager en cours"
@@ -128,4 +128,23 @@ en_place 1006
 grep -q "échange en deux temps" "$journal"
 [ ! -e "$chantier" ]
 echo "Échange en deux temps réussi"
+kill -TERM "$(processus)"
+
+# Cette fois, l'app lance elle-même le script, puis se ferme (Updater.swift).
+sleep 2
+rm -rf "$app"
+ditto "$essai/1007/Task Manager.app" "$app"
+rm -f "$dossier/refusee"
+open "$app" --args --essayer-remplacement "$essai/1008/Task Manager.app" "$dossier" 1008
+fini=non
+for _ in $(seq 60); do
+  if grep -q "version 1008 installée" "$journal"; then fini=oui; break; fi
+  sleep 1
+done
+if [ "$fini" != oui ]; then echo "L'app ne s'est pas remplacée." >&2; tail -n 20 "$journal" >&2; exit 1; fi
+en_place 1008
+processus
+[ ! -e "$dossier/refusee" ]
+[ ! -e "$chantier" ]
+echo "L'app se remplace elle-même"
 kill -TERM "$(processus)"

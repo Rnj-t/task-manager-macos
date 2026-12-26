@@ -341,7 +341,7 @@ private final class CarteSelecteur: VueRetournee {
         vignette.icone = NSRunningApplication(processIdentifier: f.pid)?.icon
         vignette.pastille = (38, 6, 8)
         vignette.image = image
-        vignette.estompee = f.reduite
+        vignette.estompee = f.rentree
         let titre = texte(f.libelle, taille: 14, graisse: .semibold)
         titre.frame = NSRect(x: 12, y: 8 + h + 12, width: l - 8, height: 18)
         let app = texte(f.app, taille: 12, couleur: Theme.encreDouce)

@@ -41,6 +41,10 @@ public struct Fenetre: Equatable, Sendable {
     public var lieu: String?
     /// Elle est sur un bureau qui n'est pas affiché en ce moment.
     public var autreBureau = false
+    /// Son app est masquée (⌘H) : toutes ses fenêtres ont quitté l'écran, et la rejoindre les fait revenir.
+    public var masquee = false
+    /// Elle n'est pas à l'écran, même si son bureau est affiché.
+    public var rentree: Bool { reduite || masquee }
 
     public init(identifiant: UInt32?, pid: Int32, app: String, titre: String?, cadre: Cadre, reduite: Bool = false,
                 lieu: String? = nil) {

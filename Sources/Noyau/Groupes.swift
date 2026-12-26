@@ -110,7 +110,7 @@ public enum Disposition {
 
     /// Les trois dernières fenêtres utilisées, sans celle qui est déjà devant.
     public static func recentes(_ fenetres: [Fenetre]) -> [Fenetre] {
-        Array(fenetres.dropFirst().filter { !$0.reduite }.prefix(3))
+        Array(fenetres.dropFirst().filter { !$0.rentree }.prefix(3))
     }
 
     public static func planifier(_ groupes: [Groupe], _ m: MesuresPanneau) -> PlanListe {

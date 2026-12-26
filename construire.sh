@@ -16,7 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build "${options[@]}" --show-bin-path)/TaskManager" "$app/Contents/MacOS/"
 # L'app publiée ne doit contenir aucune vérification : elles agissent sur les fenêtres et l'écran.
 contient=non
-if grep -aqE -e '--verifier-actions|/usr/sbin/screencapture' "$app/Contents/MacOS/TaskManager"; then contient=oui; fi
+if grep -aqE -e '--verifier-actions|--essayer-remplacement|/usr/sbin/screencapture' "$app/Contents/MacOS/TaskManager"; then contient=oui; fi
 if [ "$contient" != "$([ "${ESSAIS:-}" = oui ] && echo oui || echo non)" ]; then
   echo "Vérifications automatiques dans l'app : $contient, ce n'est pas ce qui est attendu." >&2
   exit 1

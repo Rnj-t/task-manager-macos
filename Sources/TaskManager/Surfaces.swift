@@ -174,6 +174,8 @@ final class Message {
     static let partage = Message()
     private var fenetre: Flottante?
     private var minuterie: Timer?
+    /// Message affiché en ce moment.
+    private(set) var phrase: String?
 
     func montrer(_ phrase: String, bouton: String, sur ecran: NSScreen? = nil, action: @escaping () -> Void) {
         cacher()
@@ -195,6 +197,7 @@ final class Message {
         f.orderFrontRegardless()
         NSAccessibility.post(element: f, notification: .announcementRequested, userInfo: [.announcement: phrase])
         fenetre = f
+        self.phrase = phrase
         minuterie = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in self?.cacher() }
     }
 
@@ -203,5 +206,6 @@ final class Message {
         minuterie = nil
         fenetre?.orderOut(nil)
         fenetre = nil
+        phrase = nil
     }
 }

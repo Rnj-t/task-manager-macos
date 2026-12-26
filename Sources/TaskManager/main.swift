@@ -19,6 +19,15 @@ case "--verifier-ecrans":
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     exit(VerificationEcrans.lancer() ? 0 : 1)
+case "--essayer-remplacement":
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated { Updater.essayerRemplacement(Array(CommandLine.arguments.dropFirst(2))) }
+        // L'app aurait dû se fermer.
+        exit(1)
+    }
+    app.run()
 #endif
 default:
     let app = NSApplication.shared

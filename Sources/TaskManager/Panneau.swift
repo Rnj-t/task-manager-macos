@@ -104,7 +104,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
         let bureau = NSWorkspace.shared.notificationCenter
         for nom in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
-                    NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+                    NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+                    NSWorkspace.didUnhideApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             bureau.addObserver(self, selector: #selector(bureauChange), name: nom, object: nil)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(ecransChangent),
@@ -136,7 +137,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     /// Une app en plein écran garde tout l'écran : le bord disparaît, le survol reste possible.
     private func pleinEcran(_ ecran: NSScreen) -> Bool {
-        etat.fenetres.first.map { $0.cadre.rectAppKit.insetBy(dx: -1, dy: -1).contains(ecran.frame) } ?? false
+        etat.fenetres.first { !$0.masquee }.map { $0.cadre.rectAppKit.insetBy(dx: -1, dy: -1).contains(ecran.frame) } ?? false
     }
 
     private func poserAuRepos() {
@@ -221,8 +222,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         }
         // Quand une fenêtre passe dessous, il ne reste qu'un trait fin, jusqu'à l'approche du pointeur.
         let couverte = prefs.reglette == .efface && !pres
-            && ici.contains { !$0.reduite && $0.cadre.rectAppKit.intersects(bande(5, 32, hauteur)) }
-        reglette.montrer(groupes, devant: ici.first?.cle, mince: couverte)
+            && ici.contains { !$0.rentree && $0.cadre.rectAppKit.intersects(bande(5, 32, hauteur)) }
+        reglette.montrer(groupes, devant: ici.first { !$0.masquee }?.cle, mince: couverte)
         let cible = couverte ? bande(3, 5, 88) : bande(5, pres ? 40 : 32, hauteur)
         // Autour du trait, une petite zone suffit : plus grande, elle gênerait la fenêtre qui est dessous.
         zoneReglette.poser(couverte ? bande(0, 14, 136) : bande(0, pres ? 46 : 38, hauteur))
@@ -538,9 +539,10 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     private func actualiserListe() {
         prete = nil
-        let visibles = service.fenetresVisibles().map(situer) + service.fenetresAilleurs()
+        let visibles = service.fenetresVisibles().map(situer) + service.fenetresAilleurs().map { $0.autreBureau ? $0 : situer($0) }
         let reduites = etat.fenetres.filter(\.reduite)
-        numeros.mettreAJour(visibles: visibles.compactMap(\.identifiant), existantes: service.identifiantsExistants())
+        // Une fenêtre masquée garde le numéro qu'elle avait. Sinon elle en reçoit un quand elle revient à l'écran.
+        numeros.mettreAJour(visibles: visibles.filter { !$0.masquee }.compactMap(\.identifiant), existantes: service.identifiantsExistants())
         // Les titres déjà connus évitent un clignotement en attendant la réponse des apps.
         let connus = Dictionary(etat.fenetres.compactMap { f in f.identifiant.map { ($0, f.titre) } }, uniquingKeysWith: { a, _ in a })
         etat.fenetres = visibles.map { f in
@@ -669,6 +671,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     }
 
     func reduire(_ fenetre: Fenetre) {
+        // Le bouton propose alors de la rétablir : son app revient à l'écran.
+        if fenetre.masquee { return aller(fenetre) }
         apercuBureau.cacher()
         agir(.reduire(!fenetre.reduite), sur: fenetre)
     }
@@ -740,14 +744,13 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         minuterieApercu?.invalidate()
         apercuBureau.cacher()
         var suites: [(String, () -> Void)] = []
-        if let autre = etat.fenetres.first(where: { $0.cle != f.cle && !$0.reduite && service.peutAgir(sur: $0) }) {
+        if let autre = etat.fenetres.first(where: { $0.cle != f.cle && !$0.rentree && service.peutAgir(sur: $0) }) {
             suites.append(("Côte à côte avec « \(autre.libelle) »", { [weak self] in
                 self?.ranger([(autre, Rangement.droite.cadre(dans: zone)), (f, Rangement.gauche.cadre(dans: zone))], "Deux fenêtres côte à côte")
             }))
         }
         if let id = f.identifiant, let avant = places[id] {
             suites.append(("Remettre à sa place", { [weak self] in
-                self?.places[id] = nil
                 self?.ranger([(f, avant)], "« \(f.libelle) » remise à sa place", retenir: false)
             }))
         }
@@ -763,20 +766,43 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     /// Range la fenêtre active, depuis un raccourci clavier.
     func rangerActive(_ place: Rangement) {
         if !estOuvert { actualiserListe() }
-        guard let f = etat.fenetres.first(where: { !$0.reduite }), let (_, zone) = zoneUtile(f) else { return NSSound.beep() }
+        guard let f = etat.fenetres.first(where: { !$0.rentree }), let (_, zone) = zoneUtile(f) else { return NSSound.beep() }
         guard service.peutAgir(sur: f) else { return proposerAutorisation(f) }
         ranger([(f, place.cadre(dans: zone))], "« \(f.libelle) » \(place.resultat)")
     }
 
+    /// Le message attend la réponse des apps : il n'annonce que ce qui a vraiment été fait.
     private func ranger(_ demandes: [(Fenetre, Cadre)], _ phrase: String, retenir: Bool = true) {
         fermer()
+        var rangees: [(Fenetre, Cadre)] = []
+        var attendues = demandes.count
         for (f, cadre) in demandes {
-            if retenir, let id = f.identifiant, places[id] == nil { places[id] = f.cadre }
-            agir(.placer(cadre), sur: f)
+            service.agir(.placer(cadre), sur: f) { [weak self] reussi in
+                guard let self else { return }
+                attendues -= 1
+                if reussi {
+                    rangees.append((f, cadre))
+                    if let id = f.identifiant {
+                        if !retenir { self.places[id] = nil } else if self.places[id] == nil { self.places[id] = f.cadre }
+                    }
+                }
+                if attendues == 0 { self.annoncer(rangees, sur: demandes, phrase, retenir: retenir) }
+            }
         }
         if let derniere = demandes.last?.0 { service.basculer(vers: derniere) }
-        Message.partage.montrer(phrase, bouton: "Annuler", sur: ecran) { [weak self] in
-            for (f, cadre) in demandes {
+    }
+
+    private func annoncer(_ rangees: [(Fenetre, Cadre)], sur demandes: [(Fenetre, Cadre)], _ phrase: String, retenir: Bool) {
+        guard !rangees.isEmpty else {
+            NSSound.beep()
+            let quoi = demandes.count == 1 ? "« \(demandes[0].0.libelle) »" : "les deux fenêtres"
+            return Message.partage.montrer("Rangement impossible : \(quoi)", bouton: "Réessayer", sur: ecran) { [weak self] in
+                self?.ranger(demandes, phrase, retenir: retenir)
+            }
+        }
+        let texte = rangees.count == demandes.count ? phrase : "Seule « \(rangees[0].0.libelle) » a été rangée"
+        Message.partage.montrer(texte, bouton: "Annuler", sur: ecran) { [weak self] in
+            for (f, cadre) in rangees {
                 var deplacee = f
                 deplacee.cadre = cadre
                 self?.agir(.placer(f.cadre), sur: deplacee)
@@ -855,7 +881,7 @@ final class VueReglette: VueRetournee {
         needsDisplay = true
     }
 
-    var pointsCreux: Int { groupes.reduce(0) { $0 + $1.fenetres.prefix(4).filter(\.reduite).count } }
+    var pointsCreux: Int { groupes.reduce(0) { $0 + $1.fenetres.prefix(4).filter(\.rentree).count } }
 
     override func draw(_ dirtyRect: NSRect) {
         // Pendant l'animation, la réglette passe par toutes les largeurs entre le trait et les icônes.
@@ -880,7 +906,7 @@ final class VueReglette: VueRetournee {
             var x = 16 - (points.reduce(0, +) + CGFloat(points.count - 1) * 2.5) / 2
             for (f, l) in zip(g.fenetres, points) {
                 let point = NSRect(x: x, y: y + 30, width: l, height: 4)
-                if f.reduite {
+                if f.rentree {
                     Theme.encre.setStroke()
                     NSBezierPath(ovalIn: point.insetBy(dx: 0.5, dy: 0.5)).stroke()
                 } else {

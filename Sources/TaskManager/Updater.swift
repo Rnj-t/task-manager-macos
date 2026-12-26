@@ -205,4 +205,17 @@ final class Updater {
             Log.write("mise à jour : \(message)")
         }
     }
+
+    #if ESSAIS
+    /// Se remplace par une app déjà préparée, comme après un téléchargement. L'app se ferme si le script est lancé.
+    static func essayerRemplacement(_ arguments: [String]) {
+        guard arguments.count == 3, let release = Release(answer: Data("""
+            {"tag_name": "v0-\(arguments[2])", "assets": [{"name": "Task-Manager.zip", "browser_download_url": "https://localhost/essai",
+            "digest": "sha256:\(String(repeating: "0", count: 64))"}]}
+            """.utf8)) else { return Log.write("essai du remplacement : arguments inattendus") }
+        let updater = Updater(folder: URL(fileURLWithPath: arguments[1], isDirectory: true))
+        updater.staged = Staged(app: URL(fileURLWithPath: arguments[0], isDirectory: true), release: release)
+        updater.install()
+    }
+    #endif
 }

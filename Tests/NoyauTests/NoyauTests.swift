@@ -204,6 +204,13 @@ private func groupes(_ n: Int) -> [Groupe] {
 /// Place laissée au panneau : un écran, moins 80 points de barres et 24 de marge, divisé par l'agrandissement.
 private func place(_ l: Double, _ h: Double, _ k: Double) -> Place { Place(largeur: l / k, hauteur: (h - 104) / k) }
 
+@Test func recentesSansFenetreRentree() {
+    var f = (1...5).map { Fenetre(identifiant: $0, pid: 1, app: "A", titre: nil, cadre: Cadre(x: 0, y: 0, largeur: 9, hauteur: 9)) }
+    f[1].reduite = true
+    f[2].masquee = true
+    #expect(Disposition.recentes(f).map(\.identifiant) == [4, 5])
+}
+
 @Test func dispositionSelonLaPlace() {
     func mesures(_ n: Int, _ p: Place, apercus: Bool = true) -> MesuresPanneau {
         Disposition.mesurer(groupes(n), avecRecentes: true, avecBureaux: false, avecApercus: apercus, dans: p)

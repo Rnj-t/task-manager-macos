@@ -472,7 +472,7 @@ final class LigneFenetre: VueCible {
         self.avecApercu = avecApercu
         self.deuxLignes = deuxLignes
         titre = texte(fenetre.libelle, taille: 14, graisse: .medium)
-        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : fenetre.lieu == nil && active ? "active" : nil
+        let etat = !autorisee ? "à autoriser" : fenetre.reduite ? "réduite" : fenetre.masquee ? "masquée" : fenetre.lieu == nil && active ? "active" : nil
         capsule = etat == nil ? fenetre.lieuCourt.map { CapsuleLieu($0, bureau: fenetre.autreBureau) } : nil
         let mot = seule ? [fenetre.app, etat].compactMap { $0 }.joined(separator: ", ") : etat.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
         detail = texte(mot, taille: 12, couleur: Theme.encreDouce)
@@ -484,7 +484,7 @@ final class LigneFenetre: VueCible {
         super.init(cle: cle, fenetre: fenetre, actions: actions)
         vignette.icone = icone
         vignette.image = image
-        vignette.estompee = fenetre.reduite
+        vignette.estompee = fenetre.rentree
         if deuxLignes {
             titre.maximumNumberOfLines = 2
             titre.lineBreakMode = .byWordWrapping
@@ -584,7 +584,7 @@ final class LigneFenetre: VueCible {
             guard let self else { return }
             self.actions?.demanderRangement(f, cle: self.cle)
         }
-        bouton(90, f.reduite ? "plus" : "minus", f.reduite ? "Rétablir la fenêtre" : "Réduire la fenêtre") { [weak self] in
+        bouton(90, f.rentree ? "plus" : "minus", f.rentree ? "Rétablir la fenêtre" : "Réduire la fenêtre") { [weak self] in
             self?.actions?.reduire(f)
         }
         // Fermer reste à l'écart : un clic à côté de Réduire ne doit pas coûter une fenêtre.
