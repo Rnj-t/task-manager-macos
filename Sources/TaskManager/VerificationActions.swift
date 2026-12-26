@@ -156,9 +156,14 @@ enum VerificationActions {
         Verification.attendre(1)
 
         // Plein écran : les autres fenêtres sont alors sur un autre bureau.
+        // La calculette ne sait pas passer en plein écran : une fenêtre de TextEdit d'abord.
+        print("devant avant le plein écran : \(devant()?.app ?? "rien")")
+        if let texte = service.fenetresVisibles().first(where: { $0.app == "TextEdit" }) { service.basculer(vers: texte) }
+        controler("une fenêtre de TextEdit est devant", devant()?.app == "TextEdit")
         if let f = devant() {
             pleinEcran(f, true)
             Verification.attendre(4)
+            Verification.attendreQue { service.fenetresAilleurs().count > 5 }
             let ailleurs = service.fenetresAilleurs()
             print("fenêtres sur un autre bureau : \(ailleurs.count), \(Set(ailleurs.compactMap(\.lieu)))")
             controler("les fenêtres de l'autre bureau restent listées", ailleurs.count > 5)

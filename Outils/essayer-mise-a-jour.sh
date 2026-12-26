@@ -138,7 +138,8 @@ rm -f "$dossier/refusee"
 open "$app" --args --essayer-remplacement "$essai/1008/Task Manager.app" "$dossier" 1008
 fini=non
 for _ in $(seq 60); do
-  if grep -q "version 1008 installée" "$journal"; then fini=oui; break; fi
+  # Sans l'accent : macOS le décompose quand l'app transmet le script.
+  if grep -q "version 1008 install" "$journal"; then fini=oui; break; fi
   sleep 1
 done
 if [ "$fini" != oui ]; then echo "L'app ne s'est pas remplacée." >&2; tail -n 20 "$journal" >&2; exit 1; fi
