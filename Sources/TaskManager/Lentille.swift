@@ -2,7 +2,7 @@ import AppKit
 import Noyau
 import QuartzCore
 
-/// La sélection : une surface bleu pâle sous l'élément choisi.
+/// La sélection : un contour de lumière, comme le bord du panneau, autour de l'élément choisi.
 /// À la souris, elle s'allume sur place et l'ancienne s'éteint derrière : rien ne court après le pointeur.
 /// Au clavier, où l'on avance d'un pas à la fois, elle glisse jusqu'au suivant.
 final class Lentille: VueRetournee {
@@ -106,16 +106,12 @@ final class Lentille: VueRetournee {
 
     private func peindre() {
         guard let couche = layer, bounds.width > 0, but != nil else { return }
-        // Posée à plat pendant qu'elle glisse, elle se soulève en arrivant.
-        let leve = 1 - CGFloat(min(1, hypot(x.vitesse, y.vitesse) / 700))
-        let retrait = 0.0175 * (1 - leve)
-        var cadre = NSRect(x: x.valeur, y: y.valeur, width: max(largeur.valeur, 1), height: max(hauteur.valeur, 1))
-        cadre = cadre.insetBy(dx: cadre.width * retrait, dy: cadre.height * retrait)
+        let cadre = NSRect(x: x.valeur, y: y.valeur, width: max(largeur.valeur, 1), height: max(hauteur.valeur, 1))
         // Agrandie, la couche compte en points de l'écran alors que la vue garde les mesures du design.
         let k = couche.bounds.width / bounds.width
         let versLeBas = couche.contentsAreFlipped()
         sens = versLeBas
-        surface.peindre(cadre, rayon: rayon, leve: leve, k: k, versLeBas: versLeBas, sombre: effectiveAppearance.estSombre) { r in
+        surface.peindre(cadre, rayon: rayon, k: k, versLeBas: versLeBas, sombre: effectiveAppearance.estSombre) { r in
             CGRect(x: r.minX * k, y: (versLeBas ? r.minY : self.bounds.height - r.maxY) * k, width: r.width * k, height: r.height * k)
         }
     }
@@ -129,20 +125,24 @@ final class Lentille: VueRetournee {
     var enMouvement: Bool { cadence.enCours }
 }
 
-/// La surface de la sélection et ses ombres. Ce sont des couches et non des dessins : elles changent de taille sans rien redessiner
+/// Le contour de la sélection et son voile. Ce sont des couches et non des dessins : elles changent de taille sans rien redessiner
 /// ni étirer, et le système joue seul leurs fondus, même quand l'app est occupée.
 private final class SurfaceSelection: CALayer {
-    let corps = CAGradientLayer()
-    private let ombres = [CALayer(), CALayer()]
+    /// Le voile, à la taille de la sélection.
+    let corps = CALayer()
+    /// Un trait sombre très fin, juste dehors : le reflet se détache aussi d'un fond clair.
+    private let ourlet = CALayer()
+    private let reflet = CAGradientLayer()
+    /// Ne garde du reflet que le contour.
+    private let anneau = CAShapeLayer()
 
     override init() {
         super.init()
-        for couche in ombres + [corps] { addSublayer(couche) }
-        for ombre in ombres {
-            ombre.shadowOpacity = 1
-            // Le décalage est dans la forme : son sens ne dépend pas des couches parentes.
-            ombre.shadowOffset = .zero
-        }
+        for couche in [corps, ourlet, reflet] { addSublayer(couche) }
+        anneau.fillColor = nil
+        anneau.strokeColor = NSColor.black.cgColor
+        reflet.mask = anneau
+        reflet.locations = [0, 0.38, 0.62, 1]
     }
 
     // Core Animation copie la couche pour l'afficher pendant une animation.
@@ -150,59 +150,61 @@ private final class SurfaceSelection: CALayer {
 
     required init?(coder: NSCoder) { nil }
 
-    func peindre(_ cadre: NSRect, rayon: CGFloat, leve: CGFloat, k: CGFloat, versLeBas: Bool, sombre: Bool, place: (NSRect) -> CGRect) {
-        let teintes = Theme.selection(sombre: sombre), entier = place(cadre)
+    func peindre(_ cadre: NSRect, rayon: CGFloat, k: CGFloat, versLeBas: Bool, sombre: Bool, place: (NSRect) -> CGRect) {
+        let teintes = Theme.selection(sombre: sombre), entier = place(cadre), r = min(rayon, cadre.height / 2) * k
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // Les sous-couches gardent les coordonnées de la vue, et l'ensemble grandit depuis son centre.
+        // Les sous-couches gardent les coordonnées de la vue.
         bounds = entier
         position = CGPoint(x: entier.midX, y: entier.midY)
         corps.frame = entier
-        corps.cornerRadius = min(rayon, cadre.height / 2) * k
-        corps.colors = [teintes.haut.cgColor, teintes.bas.cgColor]
-        corps.startPoint = CGPoint(x: 0.5, y: versLeBas ? 0 : 1)
-        corps.endPoint = CGPoint(x: 0.5, y: versLeBas ? 1 : 0)
-        corps.borderWidth = 0.5 * k
-        corps.borderColor = (sombre ? NSColor(white: 1, alpha: 0.16) : Theme.accent.withAlphaComponent(0.12)).cgColor
-        let portees = [
-            Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.12, 0.25)),
-            Ombre(bas: 8, flou: 18, retrait: 8, couleur: Ombre.teinte(sombre, 0.4, 0.6)),
-        ]
-        for (ombre, o) in zip(ombres, portees) {
-            let forme = place(cadre.insetBy(dx: min(o.retrait, cadre.width / 2), dy: min(o.retrait, cadre.height / 2)).offsetBy(dx: 0, dy: o.bas))
-            let r = min(max(rayon - o.retrait, 1) * k, forme.width / 2, forme.height / 2)
-            ombre.shadowPath = CGPath(roundedRect: forme, cornerWidth: r, cornerHeight: r, transform: nil)
-            ombre.shadowRadius = o.flou * k / 2
-            ombre.shadowColor = o.couleur.cgColor
-            ombre.opacity = Float(0.15 + 0.85 * leve)
-        }
+        corps.cornerRadius = r
+        corps.backgroundColor = teintes.voile.cgColor
+        let fin = 0.5 * k
+        ourlet.frame = entier.insetBy(dx: -fin, dy: -fin)
+        ourlet.cornerRadius = r + fin
+        ourlet.borderWidth = fin
+        ourlet.borderColor = teintes.ourlet.cgColor
+
+        let trait = teintes.trait * k
+        reflet.frame = entier
+        reflet.colors = [teintes.debut, teintes.creux, teintes.creux, teintes.fin].map(\.cgColor)
+        // La lumière vient d'en haut à gauche et revient en bas à droite, selon le même angle quelle que soit la forme.
+        let angle = 145 * CGFloat.pi / 180, dx = sin(angle), dy = -cos(angle)
+        let demi = (entier.width * dx + entier.height * dy) / 2
+        let px = demi * dx / max(entier.width, 1), py = demi * dy / max(entier.height, 1) * (versLeBas ? 1 : -1)
+        reflet.startPoint = CGPoint(x: 0.5 - px, y: 0.5 - py)
+        reflet.endPoint = CGPoint(x: 0.5 + px, y: 0.5 + py)
+        anneau.frame = reflet.bounds
+        anneau.lineWidth = trait
+        let bord = reflet.bounds.insetBy(dx: min(trait, entier.width) / 2, dy: min(trait, entier.height) / 2)
+        let arrondi = min(max(r - trait / 2, 0), bord.width / 2, bord.height / 2)
+        anneau.path = CGPath(roundedRect: bord, cornerWidth: arrondi, cornerHeight: arrondi, transform: nil)
         CATransaction.commit()
     }
 
-    /// Pleine dès la première image, elle finit seulement de se poser.
-    func allumer() {
-        let a = CASpringAnimation(perceptualDuration: ReglageRessort.allumage.duree, bounce: CGFloat(ReglageRessort.allumage.rebond))
-        a.keyPath = "transform.scale"
-        a.fromValue = 0.97
-        a.toValue = 1
-        a.duration = a.settlingDuration
-        add(a, forKey: "allumage")
-    }
+    /// Presque immédiat : la sélection répond tout de suite à la souris.
+    func allumer() { fondre(de: 0, a: 1, duree: 0.09, cle: "allumage") }
 
     func eteindre() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [self] in removeFromSuperlayer() }
-        for (cle, fin) in [("opacity", 0.0), ("transform.scale", 0.97)] {
-            let a = CABasicAnimation(keyPath: cle)
-            a.fromValue = 1
-            a.toValue = fin
-            a.duration = 0.14
-            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            add(a, forKey: "extinction-" + cle)
-        }
+        // Quittée pendant qu'elle s'allumait, elle repart d'où elle en est.
+        let depart = presentation()?.opacity ?? opacity
+        removeAnimation(forKey: "allumage")
+        fondre(de: depart, a: 0, duree: 0.24, cle: "extinction")
         opacity = 0
         CATransaction.commit()
+    }
+
+    private func fondre(de debut: Float, a fin: Float, duree: Double, cle: String) {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = debut
+        a.toValue = fin
+        a.duration = duree
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        add(a, forKey: cle)
     }
 }
 
@@ -227,40 +229,14 @@ final class Vignette: NSView {
         }
     }
 
-    /// L'élément choisi s'approche un peu, et son ombre se creuse.
-    var soulevee = false {
-        didSet {
-            guard soulevee != oldValue else { return }
-            needsDisplay = true
-            zoomer(soulevee ? 1.045 : 1)
-        }
-    }
-
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    private func zoomer(_ k: CGFloat) {
-        guard !Preferences.partagees.sansMouvement, let couche = layer else { return }
-        // La couche grandit depuis son point d'ancrage : ce décalage garde le centre en place.
-        let dx = couche.bounds.width * (0.5 - couche.anchorPoint.x) * (1 - k), dy = couche.bounds.height * (0.5 - couche.anchorPoint.y) * (1 - k)
-        let animation = CASpringAnimation(perceptualDuration: ReglageRessort.vif.duree, bounce: CGFloat(ReglageRessort.vif.rebond))
-        animation.keyPath = "transform"
-        animation.fromValue = NSValue(caTransform3D: couche.presentation()?.transform ?? CATransform3DIdentity)
-        animation.toValue = NSValue(caTransform3D: CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), k, k, 1))
-        animation.duration = animation.settlingDuration
-        animation.fillMode = .forwards
-        animation.isRemovedOnCompletion = k == 1
-        couche.add(animation, forKey: "zoom")
-    }
 
     override func draw(_ dirtyRect: NSRect) {
         let c = bounds.insetBy(dx: Self.marge, dy: Self.marge), sombre = effectiveAppearance.estSombre
         let part: CGFloat = estompee ? 0.55 : 1
-        Ombre.dessiner(soulevee
-            ? [Ombre(bas: 2, flou: 4, couleur: Ombre.teinte(sombre, 0.16 * part, 0.4)),
-               Ombre(bas: 7, flou: 14, retrait: 4, couleur: Ombre.teinte(sombre, 0.42 * part, 0.7))]
-            : [Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.14 * part, 0.35)),
-               Ombre(bas: 4, flou: 9, retrait: 3, couleur: Ombre.teinte(sombre, 0.26 * part, 0.5))],
-            autour: c, rayon: rayon, dans: self)
+        Ombre.dessiner([Ombre(bas: 1, flou: 2, couleur: Ombre.teinte(sombre, 0.14 * part, 0.35)),
+                        Ombre(bas: 4, flou: 9, retrait: 3, couleur: Ombre.teinte(sombre, 0.26 * part, 0.5))],
+                       autour: c, rayon: rayon, dans: self)
         let forme = NSBezierPath(roundedRect: c, xRadius: rayon, yRadius: rayon)
         NSGraphicsContext.saveGraphicsState()
         forme.addClip()

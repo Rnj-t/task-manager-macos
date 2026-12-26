@@ -6,11 +6,14 @@ import AppKit
 /// Bouton de macOS, rond pour une icône et en capsule pour un texte.
 final class BoutonMac: NSButton {
     private let agir: () -> Void
+    private let discret: Bool
+    private var zoneSurvol: NSTrackingArea?
 
-    /// `principal` : le bouton conseillé, dans la couleur de l'app.
-    init(frame: NSRect, titre: String = "", icone: String? = nil, principal: Bool = false, destructif: Bool = false, description: String,
-         action agir: @escaping () -> Void) {
+    /// `principal` : le bouton conseillé, dans la couleur de l'app. `discret` : une simple icône, dont le rond n'apparaît que sous le pointeur.
+    init(frame: NSRect, titre: String = "", icone: String? = nil, principal: Bool = false, destructif: Bool = false, discret: Bool = false,
+         description: String, action agir: @escaping () -> Void) {
         self.agir = agir
+        self.discret = discret
         super.init(frame: frame)
         title = titre
         font = .systemFont(ofSize: 13, weight: .semibold)
@@ -33,11 +36,41 @@ final class BoutonMac: NSButton {
         action = #selector(presser)
         setAccessibilityLabel(description)
         toolTip = icone == nil ? nil : description
+        if discret {
+            isBordered = false
+            contentTintColor = Theme.encre
+        }
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard discret else { return }
+        // Seulement la sienne : le bouton de macOS peut avoir les siennes.
+        if let zoneSurvol { removeTrackingArea(zoneSurvol) }
+        let zone = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(zone)
+        zoneSurvol = zone
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        if discret { isBordered = true }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if discret { isBordered = false }
+    }
+
+    // Caché sous le pointeur, il ne reçoit pas la sortie de la souris.
+    override func viewDidHide() {
+        super.viewDidHide()
+        if discret { isBordered = false }
+    }
 
     @objc private func presser() { agir() }
 }

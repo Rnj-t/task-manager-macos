@@ -330,7 +330,7 @@ private final class CarteSelecteur: VueRetournee {
     var survol: () -> Void = {}
     var clic: () -> Void = {}
     let vignette = Vignette()
-    var choisie = false { didSet { vignette.soulevee = choisie } }
+    var choisie = false
 
     init(_ f: Fenetre, _ mesures: MesuresCarte, image: NSImage?, frame: NSRect) {
         cle = f.cle

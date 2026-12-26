@@ -450,11 +450,6 @@ final class CarteRecente: VueCible {
         vignette.cadre = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 28)
         titre.frame = NSRect(x: 0, y: bounds.height - 18, width: bounds.width, height: 18)
     }
-
-    override func marquer(chaude: Bool, aConfirmer: Bool) {
-        super.marquer(chaude: chaude, aConfirmer: aConfirmer)
-        vignette.soulevee = chaude
-    }
 }
 
 final class LigneFenetre: VueCible {
@@ -520,7 +515,6 @@ final class LigneFenetre: VueCible {
 
     override func marquer(chaude: Bool, aConfirmer: Bool) {
         super.marquer(chaude: chaude, aConfirmer: aConfirmer)
-        vignette.soulevee = chaude
         numero.isHidden = chaude
         if chaude, !aConfirmer, boutons.isEmpty { creerBoutons() }
         if chaude, aConfirmer, confirmation.isEmpty { creerConfirmation() }
@@ -581,7 +575,7 @@ final class LigneFenetre: VueCible {
         let y = (bounds.height - 30) / 2
         let f = fenetre
         func bouton(_ x: CGFloat, _ icone: String, _ description: String, _ action: @escaping () -> Void) {
-            let b = BoutonMac(frame: NSRect(x: bounds.width - x, y: y, width: 30, height: 30), icone: icone, description: description, action: action)
+            let b = BoutonMac(frame: NSRect(x: bounds.width - x, y: y, width: 30, height: 30), icone: icone, discret: true, description: description, action: action)
             boutons.append(b)
             addSubview(b)
         }

@@ -15,8 +15,6 @@ public struct ReglageRessort: Equatable, Sendable {
     public static let approche = ReglageRessort(0.25, 0.1)
     /// La sélection qui glisse, au clavier.
     public static let selection = ReglageRessort(0.15, 0)
-    /// La sélection qui s'allume sur place, à la souris.
-    public static let allumage = ReglageRessort(0.2, 0.2)
     public static let carte = ReglageRessort(0.45, 0.1)
     public static let vif = ReglageRessort(0.3, 0.22)
 }

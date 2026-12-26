@@ -40,15 +40,23 @@ enum Theme {
         return NSColor(code: p.teinteAuto || p.couleur.isEmpty ? "1668D9" : p.couleur)
     }
 
-    /// Haut et bas de la sélection : un bleu pâle, ou la couleur choisie pour le verre.
-    static func selection(sombre: Bool) -> (haut: NSColor, bas: NSColor) {
-        let p = Preferences.partagees
-        guard !p.teinteAuto, !p.couleur.isEmpty else {
-            return sombre ? (NSColor(code: "34547F"), NSColor(code: "28446C")) : (NSColor(code: "EAF3FF"), NSColor(code: "D3E5FD"))
+    /// Dessin de la sélection : un reflet blanc autour, plus vif dans deux coins opposés, et un léger voile dedans.
+    struct Selection {
+        let voile, debut, creux, fin, ourlet: NSColor
+        /// Épaisseur du contour.
+        let trait: CGFloat
+    }
+
+    static func selection(sombre: Bool) -> Selection {
+        func blanc(_ part: CGFloat) -> NSColor { NSColor(srgbRed: 1, green: 1, blue: 1, alpha: part) }
+        // « Augmenter le contraste » : un contour plein, qui ne dépend plus de la lumière.
+        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            let plein = NSColor(code: sombre ? "F3F6FA" : "15181E")
+            return Selection(voile: blanc(sombre ? 0.12 : 0.5), debut: plein, creux: plein, fin: plein, ourlet: .clear, trait: 2)
         }
-        let a = accent
-        func melange(_ base: String, _ part: CGFloat) -> NSColor { NSColor(code: base).blended(withFraction: part, of: a) ?? a }
-        return sombre ? (melange("333B48", 0.4), melange("262D38", 0.4)) : (melange("FFFFFF", 0.08), melange("FFFFFF", 0.19))
+        return sombre
+            ? Selection(voile: blanc(0.06), debut: blanc(0.72), creux: blanc(0.14), fin: blanc(0.55), ourlet: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.5), trait: 1.25)
+            : Selection(voile: blanc(0.34), debut: blanc(1), creux: blanc(0.45), fin: blanc(1), ourlet: NSColor(code: "102446", opacite: 0.2), trait: 1.25)
     }
 
     static var lien: NSColor {
