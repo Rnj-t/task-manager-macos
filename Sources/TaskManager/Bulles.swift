@@ -48,7 +48,7 @@ private final class TuilePlace: VueRetournee {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        if chaude { Pastille.dessiner(.teinte, dans: bounds, rayon: 14, retourne: true, apparence: effectiveAppearance) }
+        if chaude { Pastille.dessiner(.teinte, dans: bounds, rayon: 14, apparence: effectiveAppearance) }
         let couleur = chaude ? NSColor.white : Theme.encre
         couleur.set()
         let ecran = NSRect(x: 12, y: 11, width: 46, height: 30)
@@ -79,13 +79,30 @@ private final class TuilePlace: VueRetournee {
 
 /// Réglage de la teinte. Sert dans le panneau et dans les réglages.
 final class ControleTeinte: VueRetournee {
-    private let curseur: CurseurVerre
+    private let montrer: (Int) -> Void
     private var pastilles: [PastilleCouleur] = []
     private var observateur: NSObjectProtocol?
 
-    /// `largeur` : place disponible ; `pastille` : diamètre des couleurs.
-    init(largeur: CGFloat) {
-        curseur = CurseurVerre(frame: NSRect(x: 0, y: 0, width: largeur, height: 32))
+    private static var force: Int { Preferences.partagees.teinteAuto ? 60 : Preferences.partagees.force }
+
+    /// `largeur` : place disponible. `panneau` : le curseur garde sa couleur quand l'app n'est pas active.
+    init(largeur: CGFloat, panneau: Bool = false) {
+        let cadre = NSRect(x: 0, y: 0, width: largeur, height: 32), description = "Intensité de la teinte"
+        let regler: (Int) -> Void = { valeur in
+            let p = Preferences.partagees
+            if p.teinteAuto { p.teinteAuto = false }
+            p.force = valeur
+        }
+        let curseur: NSView
+        if panneau {
+            let c = CurseurPanneau(frame: cadre, valeur: Self.force, description: description, action: regler)
+            montrer = { [weak c] in c?.montrer($0) }
+            curseur = c
+        } else {
+            let c = CurseurMac(frame: cadre, valeur: Self.force, description: description, action: regler)
+            montrer = { [weak c] in c?.montrer($0) }
+            curseur = c
+        }
         super.init(frame: NSRect(x: 0, y: 0, width: largeur, height: 102))
         addSubview(curseur)
         let clair = texte("Clair", taille: 12, couleur: Theme.encreDouce)
@@ -103,7 +120,7 @@ final class ControleTeinte: VueRetournee {
             addSubview(p)
         }
         observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak self] _ in
-            self?.curseur.needsDisplay = true
+            self?.montrer(Self.force)
             self?.pastilles.forEach { $0.needsDisplay = true }
         }
     }
@@ -112,51 +129,64 @@ final class ControleTeinte: VueRetournee {
     deinit { if let observateur { NotificationCenter.default.removeObserver(observateur) } }
 }
 
-private final class CurseurVerre: VueRetournee {
-    override init(frame: NSRect) {
+/// Curseur du panneau, dessiné par l'app à l'image de celui de macOS, qui se grise dès que l'app n'est pas active.
+private final class CurseurPanneau: VueRetournee {
+    private static let largeurBouton: CGFloat = 24
+    private let agir: (Int) -> Void
+    private var valeur: Int
+
+    init(frame: NSRect, valeur: Int, description: String, action agir: @escaping (Int) -> Void) {
+        self.valeur = valeur
+        self.agir = agir
         super.init(frame: frame)
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
-        setAccessibilityLabel("Intensité de la teinte")
+        setAccessibilityLabel(description)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private var force: Int { Preferences.partagees.teinteAuto ? 60 : Preferences.partagees.force }
-
     override var acceptsFirstResponder: Bool { true }
     override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: bouton, xRadius: 14, yRadius: 14).fill() }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bouton, xRadius: 9, yRadius: 9).fill() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func accessibilityValue() -> Any? { force }
+    override func accessibilityValue() -> Any? { valeur }
 
-    private var bouton: NSRect { NSRect(x: (bounds.width - 40) * CGFloat(force) / 100, y: 2, width: 40, height: 28) }
+    func montrer(_ nouvelle: Int) {
+        guard nouvelle != valeur else { return }
+        valeur = nouvelle
+        needsDisplay = true
+    }
+
+    private var bouton: NSRect {
+        NSRect(x: (bounds.width - Self.largeurBouton) * CGFloat(valeur) / 100, y: 7, width: Self.largeurBouton, height: 18)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        let piste = NSBezierPath(roundedRect: NSRect(x: 0, y: 11, width: bounds.width, height: 10), xRadius: 5, yRadius: 5)
-        NSGradient(starting: NSColor(white: 1, alpha: 0.12), ending: Theme.accent)?.draw(in: piste, angle: 0)
-        Theme.trait.setStroke()
-        piste.stroke()
+        let piste = NSRect(x: 0, y: 13, width: bounds.width, height: 6)
+        Theme.puits.setFill()
+        NSBezierPath(roundedRect: piste, xRadius: 3, yRadius: 3).fill()
+        Theme.accent.setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 13, width: bouton.midX, height: 6), xRadius: 3, yRadius: 3).fill()
         NSGraphicsContext.saveGraphicsState()
         let ombre = NSShadow()
-        ombre.shadowColor = NSColor(srgbRed: 0.04, green: 0.12, blue: 0.24, alpha: 0.3)
-        ombre.shadowBlurRadius = 6
-        ombre.shadowOffset = NSSize(width: 0, height: -2)
+        ombre.shadowColor = NSColor(white: 0, alpha: 0.3)
+        ombre.shadowBlurRadius = 3
+        ombre.shadowOffset = NSSize(width: 0, height: -1)
         ombre.set()
         NSColor.white.setFill()
-        NSBezierPath(roundedRect: bouton, xRadius: 14, yRadius: 14).fill()
+        NSBezierPath(roundedRect: bouton, xRadius: 9, yRadius: 9).fill()
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func regler(_ valeur: Int) {
-        let p = Preferences.partagees
-        if p.teinteAuto { p.teinteAuto = false }
-        p.force = min(max(valeur, 0), 100)
+    private func regler(_ nouvelle: Int) {
+        montrer(min(max(nouvelle, 0), 100))
+        agir(valeur)
     }
 
     private func suivre(_ event: NSEvent) {
-        let x = convert(event.locationInWindow, from: nil).x
-        regler(Int(((x - 20) / (bounds.width - 40) * 100).rounded()))
+        let l = Self.largeurBouton, x = convert(event.locationInWindow, from: nil).x
+        regler(Int(((x - l / 2) / (bounds.width - l) * 100).rounded()))
     }
 
     override func mouseDown(with event: NSEvent) { suivre(event) }
@@ -164,14 +194,14 @@ private final class CurseurVerre: VueRetournee {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 123, 125: regler(force - 5)
-        case 124, 126: regler(force + 5)
+        case 123, 125: regler(valeur - 5)
+        case 124, 126: regler(valeur + 5)
         default: super.keyDown(with: event)
         }
     }
 
-    override func accessibilityPerformIncrement() -> Bool { regler(force + 5); return true }
-    override func accessibilityPerformDecrement() -> Bool { regler(force - 5); return true }
+    override func accessibilityPerformIncrement() -> Bool { regler(valeur + 5); return true }
+    override func accessibilityPerformDecrement() -> Bool { regler(valeur - 5); return true }
 }
 
 private final class PastilleCouleur: VueRetournee {
@@ -226,8 +256,7 @@ private final class PastilleCouleur: VueRetournee {
     }
 }
 
-/// Interrupteur aux dimensions du design.
-/// Dessiné par l'app : celui de macOS perd sa couleur dès que l'app n'est pas active, ce qui est toujours le cas du panneau.
+/// Interrupteur du panneau, dessiné par l'app : celui de macOS perd sa couleur dès que l'app n'est pas active, ce qui est toujours le cas du panneau.
 final class Interrupteur: NSControl {
     private let agir: (Bool) -> Void
     var state: NSControl.StateValue { didSet { if state != oldValue { needsDisplay = true } } }
@@ -290,7 +319,7 @@ final class BulleVerre: VueRetournee {
         let titre = texte("Teinte du verre", taille: 15, graisse: .semibold)
         titre.frame = NSRect(x: 18, y: 18, width: 250, height: 20)
         addSubview(titre)
-        let controle = ControleTeinte(largeur: 280)
+        let controle = ControleTeinte(largeur: 280, panneau: true)
         controle.setFrameOrigin(NSPoint(x: 18, y: 50))
         addSubview(controle)
         let suivre = texte("Suivre le réglage de macOS")

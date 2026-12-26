@@ -28,9 +28,8 @@ enum Theme {
     static let puits = NSColor.selonMode(NSColor(srgbRed: 0.08, green: 0.16, blue: 0.29, alpha: 0.09), NSColor(white: 1, alpha: 0.1))
     static let puce = NSColor.selonMode(NSColor(white: 1, alpha: 0.4), NSColor(white: 1, alpha: 0.14))
     static let danger = NSColor(code: "C4271B")
-    /// Carte d'une app, posée sur le verre du panneau.
-    static let carte = NSColor.selonMode(NSColor(white: 1, alpha: 0.44), NSColor(white: 1, alpha: 0.07))
-    static let champ = NSColor.selonMode(NSColor(white: 1, alpha: 0.5), NSColor(white: 1, alpha: 0.11))
+    /// Carte d'une app, posée sur le verre du panneau : juste de quoi la distinguer, sans cacher le verre.
+    static let carte = NSColor.selonMode(NSColor(white: 1, alpha: 0.24), NSColor(white: 1, alpha: 0.035))
     static let bouton = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.1), NSColor(white: 1, alpha: 0.16))
 
     static let capsule = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.09), NSColor(white: 1, alpha: 0.14))
@@ -234,10 +233,10 @@ private final class Voile: NSView {
     override func updateLayer() { layer?.backgroundColor = couleur.cgColor }
 }
 
-/// Surface posée sur le verre : sélection, bouton, champ. Une matière simple, car du verre
+/// Surface posée sur le verre : carte, sélection, bouton. Une matière simple, car du verre
 /// sur du verre se lit mal et coûte plus cher à dessiner.
 final class Pastille: NSView {
-    enum Variante { case teinte, clair, blanche, puits, danger, carte, champ, bouton, aucune }
+    enum Variante { case teinte, blanche, puits, danger, carte, bouton, aucune }
 
     var variante: Variante { didSet { if variante != oldValue { needsDisplay = true } } }
     var rayon: CGFloat { didSet { needsDisplay = true } }
@@ -253,10 +252,10 @@ final class Pastille: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        Self.dessiner(variante, dans: bounds, rayon: rayon, retourne: isFlipped, apparence: effectiveAppearance)
+        Self.dessiner(variante, dans: bounds, rayon: rayon, apparence: effectiveAppearance)
     }
 
-    static func dessiner(_ variante: Variante, dans cadre: NSRect, rayon: CGFloat, retourne: Bool, apparence: NSAppearance) {
+    static func dessiner(_ variante: Variante, dans cadre: NSRect, rayon: CGFloat, apparence: NSAppearance) {
         guard variante != .aucune else { return }
         let sombre = apparence.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let plein = variante == .teinte || variante == .danger
@@ -264,32 +263,23 @@ final class Pastille: NSView {
         switch variante {
         case .teinte: Theme.accent.withAlphaComponent(0.96).setFill()
         case .danger: Theme.danger.setFill()
-        case .clair: NSColor(white: 1, alpha: sombre ? 0.12 : 0.28).setFill()
         case .blanche: NSColor(white: 1, alpha: sombre ? 0.18 : 0.72).setFill()
         case .carte: Theme.carte.setFill()
-        case .champ: Theme.champ.setFill()
         case .bouton: Theme.bouton.setFill()
         case .puits, .aucune: Theme.puits.setFill()
         }
         forme.fill()
         if variante == .bouton { return }
-        if variante == .carte || variante == .champ {
+        if variante == .carte {
             // Un seul filet, sans reflet : les cartes restent calmes. Le gris garde leur contour devant une fenêtre blanche.
             let filet = NSBezierPath(roundedRect: cadre.insetBy(dx: 0.5, dy: 0.5), xRadius: rayon - 0.5, yRadius: rayon - 0.5)
             (sombre ? NSColor(white: 1, alpha: 0.12) : NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.07)).setStroke()
             return filet.stroke()
         }
         guard variante != .puits else { return }
-        NSGraphicsContext.saveGraphicsState()
-        forme.addClip()
-        // Reflet en haut, puis un filet clair sur le contour.
-        let demi = cadre.height * 0.55
-        let haut = NSRect(x: cadre.minX, y: retourne ? cadre.minY : cadre.maxY - demi, width: cadre.width, height: demi)
-        NSGradient(starting: NSColor(white: 1, alpha: sombre || plein ? 0.13 : 0.3), ending: NSColor(white: 1, alpha: 0))?
-            .draw(in: haut, angle: retourne ? 90 : -90)
+        // Un filet clair sur le contour, sans imiter les reflets du verre.
         NSColor(white: 1, alpha: sombre && !plein ? 0.22 : 0.5).setStroke()
         NSBezierPath(roundedRect: cadre.insetBy(dx: 0.5, dy: 0.5), xRadius: rayon - 0.5, yRadius: rayon - 0.5).stroke()
-        NSGraphicsContext.restoreGraphicsState()
     }
 }
 
@@ -324,73 +314,55 @@ func symbole(_ nom: String, taille: CGFloat, graisse: NSFont.Weight = .medium) -
         .withSymbolConfiguration(.init(pointSize: taille, weight: graisse))
 }
 
-/// Bouton sur pastille, avec icône ou texte.
+/// Bouton dessiné, là où celui de macOS ne convient pas : lien, ou couleur à garder quand l'app n'est pas active.
 final class BoutonVerre: NSButton {
     private let variante: Pastille.Variante
     private let rayon: CGFloat?
     private let agir: () -> Void
 
     /// Sans `rayon`, les côtés sont arrondis en demi-cercle.
-    init(frame: NSRect, variante: Pastille.Variante, titre: String = "", icone: String? = nil, couleur: NSColor = Theme.encre,
+    init(frame: NSRect, variante: Pastille.Variante, titre: String, couleur: NSColor = Theme.encre,
          rayon: CGFloat? = nil, description: String, action agir: @escaping () -> Void) {
         self.variante = variante
         self.rayon = rayon
         self.agir = agir
         super.init(frame: frame)
         isBordered = false
-        imagePosition = icone == nil ? .noImage : .imageOnly
-        image = icone.flatMap { symbole($0, taille: 12, graisse: .semibold) }.map(Self.entourer)
-        contentTintColor = couleur
+        imagePosition = .noImage
         attributedTitle = NSAttributedString(string: titre, attributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: couleur,
         ])
         target = self
         self.action = #selector(presser)
         setAccessibilityLabel(description)
-        toolTip = icone == nil ? nil : description
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        Pastille.dessiner(variante, dans: bounds, rayon: rayon ?? bounds.height / 2, retourne: isFlipped, apparence: effectiveAppearance)
+        Pastille.dessiner(variante, dans: bounds, rayon: rayon ?? bounds.height / 2, apparence: effectiveAppearance)
         super.draw(dirtyRect)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     @objc private func presser() { agir() }
-
-    /// Le bouton arrondit la place de son image : sans marge, un affichage agrandi en couperait le bord.
-    private static func entourer(_ icone: NSImage) -> NSImage {
-        let m: CGFloat = 2
-        let image = NSImage(size: NSSize(width: icone.size.width + 2 * m, height: icone.size.height + 2 * m), flipped: false) {
-            icone.draw(in: $0.insetBy(dx: m, dy: m))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
 }
 
-/// Choix entre quelques réponses, sur une piste arrondie.
+/// Choix du panneau, dessiné par l'app : celui de macOS se grise dès que l'app n'est pas active, ce qui est toujours le cas du panneau.
 final class SegmentsVerre: VueRetournee {
     private let titres: [String]
     private let agir: (Int) -> Void
     private var choisi: Int
     private var bornes: [CGFloat] = [0]
 
-    /// Sans `largeur`, chaque réponse prend la place de son texte.
-    init(_ titres: [String], choisi: Int, largeur: CGFloat? = nil, description: String, action agir: @escaping (Int) -> Void) {
+    init(_ titres: [String], choisi: Int, largeur: CGFloat, description: String, action agir: @escaping (Int) -> Void) {
         self.titres = titres
         self.choisi = choisi
         self.agir = agir
         super.init(frame: .zero)
-        for titre in titres {
-            let l = largeur.map { ($0 - 6) / CGFloat(titres.count) } ?? ceil((titre as NSString).size(withAttributes: [.font: Self.police]).width) + 26
-            bornes.append((bornes.last ?? 0) + l)
-        }
-        setFrameSize(NSSize(width: (bornes.last ?? 0) + 6, height: 34))
+        for i in titres.indices { bornes.append((largeur - 6) / CGFloat(titres.count) * CGFloat(i + 1)) }
+        setFrameSize(NSSize(width: largeur, height: 34))
         setAccessibilityElement(true)
         setAccessibilityRole(.radioGroup)
         setAccessibilityLabel(description)
@@ -407,10 +379,10 @@ final class SegmentsVerre: VueRetournee {
     override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 17, yRadius: 17).fill() }
 
     override func draw(_ dirtyRect: NSRect) {
-        Pastille.dessiner(.puits, dans: bounds, rayon: 17, retourne: true, apparence: effectiveAppearance)
+        Pastille.dessiner(.puits, dans: bounds, rayon: 17, apparence: effectiveAppearance)
         for (i, titre) in titres.enumerated() {
             let r = NSRect(x: 3 + bornes[i], y: 3, width: bornes[i + 1] - bornes[i], height: 28)
-            if i == choisi { Pastille.dessiner(.blanche, dans: r, rayon: 14, retourne: true, apparence: effectiveAppearance) }
+            if i == choisi { Pastille.dessiner(.blanche, dans: r, rayon: 14, apparence: effectiveAppearance) }
             let t = NSAttributedString(string: titre, attributes: [.font: Self.police, .foregroundColor: Theme.encre])
             let taille = t.size()
             t.draw(at: NSPoint(x: r.midX - taille.width / 2, y: r.midY - taille.height / 2))

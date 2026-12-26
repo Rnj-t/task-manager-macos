@@ -343,6 +343,7 @@ enum Verification {
             reglages.ouvrir(r)
             attendre(0.6)
             photographier("09-reglages-\(r.rawValue + 1)")
+            print("réglages, rubrique \(r.nom) : app \(NSApp.isActive ? "active" : "inactive")")
         }
         // Teintes extrêmes : clair, très teinté, et en couleur dans le noir.
         let p = Preferences.partagees

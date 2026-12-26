@@ -872,7 +872,7 @@ final class VueReglette: VueRetournee {
             let y = 8 + CGFloat(i) * 40
             let actif = g.fenetres.contains { $0.cle == devant }
             if actif {
-                Pastille.dessiner(.blanche, dans: NSRect(x: 2, y: y, width: 28, height: 40), rayon: 10, retourne: true, apparence: effectiveAppearance)
+                Pastille.dessiner(.blanche, dans: NSRect(x: 2, y: y, width: 28, height: 40), rayon: 10, apparence: effectiveAppearance)
             }
             NSRunningApplication(processIdentifier: g.pid)?.icon?
                 .draw(in: NSRect(x: 6, y: y + 6, width: 20, height: 20), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
