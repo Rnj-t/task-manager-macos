@@ -50,7 +50,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     private var entrants: [(vue: NSView, rang: Int)] = []
     private var filets: [Filet] = []
     /// En-têtes des groupes, avec les fenêtres qu'ils annoncent.
-    private var entetes: [(vue: NSView, cles: Set<String>)] = []
+    private var entetes: [(vue: VueRetournee, cles: Set<String>)] = []
     private var entree: (debut: CFTimeInterval, sens: CGFloat)?
 
     /// Recherche affichée.
