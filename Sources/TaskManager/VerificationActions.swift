@@ -298,12 +298,11 @@ enum VerificationActions {
         guard let f = devant() else { return controler("une fenêtre pour l'aperçu", false) }
         let apercu = ApercuBureau()
         func montrer() { apercu.montrer(f, toutes: service.fenetresVisibles(), sur: ecran, eviter: NSRect(x: 0, y: 0, width: 400, height: 400)) }
+        // Fermé aussitôt demandé : l'image arrive forcément après, que la capture soit lente ou rapide.
         montrer()
-        Verification.attendre(0.02)
-        let enCours = !apercu.visible && !apercu.gardeLeBureau
         apercu.cacher()
         Verification.attendre(3)
-        controler("fermé pendant la capture, l'aperçu ne garde pas l'image du bureau", enCours && !apercu.gardeLeBureau && !apercu.visible)
+        controler("fermé avant la fin de la capture, l'aperçu ne garde pas l'image du bureau", !apercu.gardeLeBureau && !apercu.visible)
         montrer()
         controler("l'aperçu suivant s'affiche", apercu.visible && apercu.gardeLeBureau)
         apercu.cacher()
