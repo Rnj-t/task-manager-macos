@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sur la machine de GitHub : prépare le certificat et donne son empreinte à construire.sh (variable SIGNATURE).
-# Sans le secret CERTIFICAT, un certificat jetable sert aux essais, et rien n'est publié.
+# Sans CERTIFICAT, comme dans les essais, elle en crée un jetable, et rien n'est publié.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "${GITHUB_ACTIONS:-}" != true ]; then echo "À lancer sur GitHub seulement." >&2; exit 1; fi

@@ -21,6 +21,12 @@ Gestionnaire de fenêtres gratuit et open source pour macOS 27 et plus, sur les 
    - **contrôler les autres apps**, pour activer, réduire et ranger leurs fenêtres. Depuis macOS 27.3, elle se donne app par app. Sans elle, choisir une fenêtre active seulement son app ;
    - **enregistrer l'écran**, pour les aperçus. Sans elle, les icônes remplacent les aperçus et certains titres manquent.
 
+Pour contrôler que l'app vient bien d'ici, colle cette commande dans le Terminal. Elle répond « Signature conforme » si l'app porte le certificat des versions publiées, d'empreinte SHA-1 `496390a9ea42225359ac4f1ca90d628f56b0fe2b` :
+
+```bash
+codesign --verify --strict -R='identifier "local.task-manager" and certificate leaf = H"496390a9ea42225359ac4f1ca90d628f56b0fe2b"' "/Applications/Task Manager.app" && echo "Signature conforme"
+```
+
 Ensuite, l'app installe elle-même ses mises à jour quand elle ne sert pas. Cela se désactive dans Réglages, Général.
 
 ## Tes données
@@ -45,9 +51,9 @@ Réglages, Général, « Désinstaller… ». L'app va à la corbeille ; ses ré
 
 L'app utilise quelques fonctions privées de macOS pour connaître les bureaux et reconnaître les fenêtres. Une mise à jour de macOS peut donc la gêner.
 
-Chaque pull request est testée, compilée et essayée par GitHub. Chaque envoi sur `main` publie en plus une version numérotée, comme `v0.7.0-57`, que les apps installées récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
+Chaque pull request est testée, compilée et essayée par GitHub. Chaque envoi sur `main` prépare en plus une version numérotée, comme `v0.7.0-57`. Une tâche séparée la signe et la publie, puis les apps installées la récupèrent. Le nom de version se change dans `Ressources/Info.plist`, sans tiret.
 
-**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret GitHub `CERTIFICAT`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat, à l'identifiant `local.task-manager` et à une version 0.9.1 ou plus (`Outils/signer.sh`) : ne changer ni l'un ni l'autre, et ne pas baisser cette version. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, et changer l'adresse du dépôt dans `Updater.swift`.
+**Signature.** Toutes les versions sont signées par le même certificat, gardé dans le secret `CERTIFICAT` de l'environnement GitHub `publication`. L'app refuse une mise à jour signée autrement, et macOS rattache les autorisations à ce certificat, à l'identifiant `local.task-manager` et à une version 0.9.1 ou plus (`Outils/signer.sh`) : ne changer ni l'un ni l'autre, et ne pas baisser cette version. Pour publier sa propre version : lancer une fois `Outils/creer-certificat.sh`, coller le résultat dans ce secret, puis changer l'empreinte dans `.github/workflows/compiler.yml` et l'adresse du dépôt dans `Updater.swift`.
 
 ## Licence
 

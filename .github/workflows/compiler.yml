@@ -9,14 +9,14 @@ permissions:
   contents: read
 concurrency:
   group: compiler-${{ github.ref }}
-  # Sur main, ne jamais couper une publication en cours.
+  # Sur main, ne jamais couper une publication en cours. Une version qui attend une approbation retient donc les suivantes.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   noyau:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - run: swift test
@@ -25,20 +25,15 @@ jobs:
     needs: noyau
     runs-on: xcode-27
     timeout-minutes: 25
-    permissions:
-      contents: write
     env:
       NUMERO: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # Le vrai certificat ne sert que sur main : ailleurs, un certificat jetable suffit aux essais.
+      # Toujours un certificat jetable : le vrai n'est donné qu'à la tâche « publier ».
       - name: Préparer la signature
-        id: signature
         run: Outils/importer-certificat.sh
-        env:
-          CERTIFICAT: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICAT || '' }}
       - run: ./construire.sh
       # La même app, avec les vérifications automatiques en plus. Seule la première est publiée.
       - name: Construire l'app d'essai
@@ -49,31 +44,97 @@ jobs:
       - name: Essayer la mise à jour
         if: ${{ !cancelled() }}
         run: Outils/essayer-mise-a-jour.sh
-      # Sur une pull request, les captures se téléchargent depuis la page de l'essai.
+      # Même après un échec, pour voir ce qui ne va pas. Elles se téléchargent depuis la page de l'essai.
       - name: Joindre les captures
-        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: captures
           path: dist/captures/*.jpg
           retention-days: 7
-      # Publiées même après un échec, pour voir ce qui ne va pas.
+          overwrite: true
+      # L'app essayée est celle qui sera signée puis publiée. Elle attend le temps d'une approbation.
+      - name: Préparer l'app à publier
+        if: github.ref == 'refs/heads/main'
+        run: ditto -c -k --keepParent "dist/Task Manager.app" dist/a-signer.zip
+      - name: Transmettre l'app à publier
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: a-signer
+          path: dist/a-signer.zip
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  captures:
+    needs: app
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.app.result == 'success' || needs.app.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
       - name: Publier les captures
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          gh run download "$GITHUB_RUN_ID" --name captures --dir captures || { echo "Aucune capture."; exit 0; }
           gh release view captures >/dev/null 2>&1 || gh release create captures --prerelease --title "Captures d'écran" --notes "Remplacées à chaque compilation."
-          if ls dist/captures/*.jpg >/dev/null 2>&1; then gh release upload captures dist/captures/*.jpg --clobber; fi
-      # Seulement si tout a réussi : les apps installées se mettent à jour vers cette version.
-      - name: Publier l'app
-        if: github.ref == 'refs/heads/main' && steps.signature.outputs.publiable == 'oui'
+          gh release upload captures captures/*.jpg --clobber
+
+  # Seulement si tout a réussi : les apps installées se mettent à jour vers cette version.
+  # Seule tâche à recevoir le certificat. Elle ne compile rien et ne lance pas l'app.
+  publier:
+    needs: app
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    environment: publication
+    permissions:
+      actions: read
+      contents: write
+    env:
+      NUMERO: ${{ github.run_number }}
+      # Certificat des versions publiées. Avec un autre, les apps installées refuseraient la mise à jour.
+      EMPREINTE: 496390a9ea42225359ac4f1ca90d628f56b0fe2b
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Reprendre l'app essayée
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(plutil -extract CFBundleShortVersionString raw Ressources/Info.plist)
+          gh run download "$GITHUB_RUN_ID" --name a-signer --dir dist
+          ditto -x -k dist/a-signer.zip dist
+          [ "$(plutil -extract CFBundleVersion raw "dist/Task Manager.app/Contents/Info.plist")" = "$NUMERO" ]
+      - name: Préparer la signature
+        id: signature
+        run: Outils/importer-certificat.sh
+        env:
+          CERTIFICAT: ${{ secrets.CERTIFICAT }}
+      - name: Signer l'app
+        if: steps.signature.outputs.publiable == 'oui'
+        run: |
+          if [ "$(tr 'A-F' 'a-f' <<< "$SIGNATURE")" != "$EMPREINTE" ]; then
+            echo "::error::Le secret CERTIFICAT ne contient pas le certificat des versions publiées."
+            exit 1
+          fi
+          Outils/signer.sh "dist/Task Manager.app"
+      - name: Retirer le certificat
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signature.keychain-db" || true
+      - name: Publier l'app
+        if: steps.signature.outputs.publiable == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw "dist/Task Manager.app/Contents/Info.plist")
           ditto -c -k --keepParent "dist/Task Manager.app" dist/Task-Manager.zip
           gh release create "v$version-$NUMERO" dist/Task-Manager.zip --target "$GITHUB_SHA" --title "$version ($NUMERO)" --generate-notes --latest
       - name: Rappeler le secret manquant
-        if: github.ref == 'refs/heads/main' && steps.signature.outputs.publiable != 'oui'
+        if: steps.signature.outputs.publiable != 'oui'
         run: echo "::warning::Le secret CERTIFICAT est absent. L'app est compilée et essayée, mais pas publiée."
