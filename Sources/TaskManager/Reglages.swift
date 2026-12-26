@@ -8,8 +8,8 @@ class FenetreVerre: Flottante {
 
     init(contenu: NSView, rayon: CGFloat, titre: String) {
         base = contenu.frame.size
-        super.init(niveau: .normal)
-        styleMask.remove(.nonactivatingPanel)
+        // Dès la création : retirer `.nonactivatingPanel` ensuite ne suffit pas, un clic n'activerait pas l'app.
+        super.init(niveau: .normal, style: .borderless)
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         isMovableByWindowBackground = true
         title = titre
@@ -55,11 +55,17 @@ class FenetreVerre: Flottante {
     }
 
     func montrer() {
-        NSApp.activate()
         if !isVisible { apparaitre() }
         makeKeyAndOrderFront(nil)
         // macOS peut refuser l'activation d'une app sans icône dans le Dock : la fenêtre passe quand même devant.
         orderFrontRegardless()
+        NSApp.activate()
+        // La première demande est souvent ignorée, et les contrôles de macOS restent gris tant que l'app n'est pas active.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, isVisible, !NSApp.isActive else { return }
+            NSApp.activate()
+            makeKey()
+        }
     }
 }
 

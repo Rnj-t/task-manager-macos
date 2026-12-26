@@ -76,13 +76,16 @@ final class SegmentsMac: NSSegmentedControl {
         controlSize = .large
         borderShape = .capsule
         font = police
+        var total: CGFloat = 6
         for (i, titre) in titres.enumerated() {
             setLabel(titre, forSegment: i)
-            setWidth(ceil((titre as NSString).size(withAttributes: [.font: police]).width) + 26, forSegment: i)
+            total += ceil((titre as NSString).size(withAttributes: [.font: police]).width) + 26
         }
+        // Les réponses se partagent la largeur du contrôle. Avec une largeur fixée pour chacune, macOS ajoute sa place
+        // entre elles et le dessin dépasse du cadre.
+        segmentDistribution = .fillProportionally
         selectedSegment = choisi
-        // macOS ajoute sa place entre les réponses : une largeur calculée ici dépasserait du bord.
-        sizeToFit()
+        setFrameSize(NSSize(width: max(total, intrinsicContentSize.width), height: intrinsicContentSize.height))
         target = self
         action = #selector(choisir)
         setAccessibilityLabel(description)

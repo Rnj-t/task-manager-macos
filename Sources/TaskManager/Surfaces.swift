@@ -12,8 +12,8 @@ class Flottante: NSPanel {
 
     override var canBecomeKey: Bool { peutPrendreLeClavier }
 
-    init(niveau: NSWindow.Level = .popUpMenu) {
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    init(niveau: NSWindow.Level = .popUpMenu, style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]) {
+        super.init(contentRect: .zero, styleMask: style, backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         level = niveau
         isOpaque = false
