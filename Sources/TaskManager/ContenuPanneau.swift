@@ -131,6 +131,9 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     }
 
     func montrer(_ etat: EtatPanneau, _ mesures: MesuresPanneau, numeros: Numeros, apercus: Apercus) {
+        #if ESSAIS
+        Self.reconstructions += 1
+        #endif
         self.mesures = mesures
         saisie = etat.saisie
         disposerRecherche()
@@ -364,6 +367,9 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
     func verifierSelection() { lentille.verifierSens() }
 
     // Pour les vérifications automatiques.
+    #if ESSAIS
+    static var reconstructions = 0
+    #endif
     func aUnApercu(_ cle: String) -> Bool { vues[cle]?.vignette.image != nil }
     /// Opacité des éléments d'une ligne.
     func opacite(de cle: String) -> CGFloat? { vues[cle]?.subviews.first?.alphaValue }

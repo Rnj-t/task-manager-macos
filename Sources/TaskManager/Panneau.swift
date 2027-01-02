@@ -239,7 +239,11 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         fenetreReglette.alphaValue = 1
         fenetreReglette.orderFrontRegardless()
         fenetreTrait.orderOut(nil)
-        glissementReglette.lancer(de: 0, a: 1, reglage: anime && etaitVisible && !prefs.sansMouvement ? ReglageRessort(0.36, 0.12) : nil, ecran: ecran,
+        let mobile = anime && etaitVisible && !prefs.sansMouvement
+        // La fenêtre a d'emblée la largeur du trajet : seul le verre bouge dedans, au lieu de la redimensionner à chaque image.
+        let trajet = mobile ? depart.union(cible) : cible
+        fenetreReglette.limite = (trajet.minX - Flottante.marge)...(trajet.maxX + Flottante.marge)
+        glissementReglette.lancer(de: 0, a: 1, reglage: mobile ? ReglageRessort(0.36, 0.12) : nil, ecran: ecran,
                                   appliquer: { [weak self] part in
             func entre(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * part }
             self?.dimensionner(NSRect(x: entre(depart.minX, cible.minX), y: entre(depart.minY, cible.minY),
@@ -254,7 +258,8 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     private func dimensionner(_ cadre: NSRect) {
         fenetreReglette.cadreVerre = cadre
-        reglette.superviewVerre?.cornerRadius = min(16 * k, cadre.width / 2)
+        let rayon = min(16 * k, cadre.width / 2)
+        if let verre = reglette.superviewVerre, verre.cornerRadius != rayon { verre.cornerRadius = rayon }
     }
 
     private func retirerReglette() {
@@ -332,7 +337,9 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         actualiserAuRepos()
     }
 
-    @objc private func reglagesChangent() {
+    @objc private func reglagesChangent(_ notification: Notification) {
+        // Le verre change sa teinte seul : ni la liste ni la réglette ne sont à refaire.
+        if Preferences.intensiteSeule(notification) { return }
         if fenetre.echelle != k {
             // Le panneau se replie : sa place et celle de ses bulles dépendent de sa taille.
             fermer(anime: false)
@@ -840,6 +847,9 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     var cadreFenetre: NSRect { fenetre.frame }
     var cadreReglette: NSRect { fenetreTrait.isVisible ? fenetreTrait.frame : fenetreReglette.cadreVerre }
     var pointsCreux: Int { reglette.pointsCreux }
+    #if ESSAIS
+    var plaqueReglette: NSWindow { fenetreReglette }
+    #endif
     func survolerPourEssai(_ rang: Int) {
         if contenu.cibles.indices.contains(rang) { choisir(contenu.cibles[rang].cle) }
     }
@@ -891,6 +901,8 @@ private final class VueTrait: NSView {
 /// Icônes des apps ouvertes, un point par fenêtre.
 final class VueReglette: VueRetournee {
     private var groupes: [Groupe] = []
+    /// Gardées ici : la réglette se redessine à chaque image quand elle grossit.
+    private var icones: [pid_t: NSImage] = [:]
     private var devant: String?
     private var mince = false
 
@@ -902,6 +914,8 @@ final class VueReglette: VueRetournee {
 
     func montrer(_ groupes: [Groupe], devant: String?, mince: Bool) {
         self.groupes = groupes
+        icones = [:]
+        for g in groupes { icones[g.pid] = NSRunningApplication(processIdentifier: g.pid)?.icon }
         self.devant = devant
         self.mince = mince
         needsDisplay = true
@@ -926,7 +940,7 @@ final class VueReglette: VueRetournee {
             if actif {
                 Pastille.dessiner(.blanche, dans: NSRect(x: 2, y: y, width: 28, height: 40), rayon: 10, apparence: effectiveAppearance)
             }
-            NSRunningApplication(processIdentifier: g.pid)?.icon?
+            icones[g.pid]?
                 .draw(in: NSRect(x: 6, y: y + 6, width: 20, height: 20), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             let points = g.fenetres.prefix(4).map { $0.cle == devant ? CGFloat(8) : 4 }
             var x = 16 - (points.reduce(0, +) + CGFloat(points.count - 1) * 2.5) / 2

@@ -143,8 +143,10 @@ private final class OmbrePlaque: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func setFrameSize(_ newSize: NSSize) {
+        // Ces grands flous sont longs à calculer : seulement quand la taille change.
+        let change = newSize != frame.size
         super.setFrameSize(newSize)
-        needsDisplay = true
+        if change { needsDisplay = true }
     }
 
     override func draw(_ dirtyRect: NSRect) {

@@ -40,8 +40,11 @@ final class Preferences {
 
     private func ecrire(_ valeur: Any, _ cle: String) {
         magasin.set(valeur, forKey: cle)
-        NotificationCenter.default.post(name: Self.changement, object: self)
+        NotificationCenter.default.post(name: Self.changement, object: self, userInfo: ["cle": cle])
     }
+
+    /// Seule l'intensité du verre a changé : le curseur l'envoie à chaque cran, et rien n'est à reconstruire.
+    static func intensiteSeule(_ notification: Notification) -> Bool { notification.userInfo?["cle"] as? String == "force" }
 
     var cote: Bord {
         get { Bord(rawValue: magasin.string(forKey: "cote") ?? "") ?? .gauche }
@@ -139,7 +142,11 @@ final class Preferences {
     /// 0 : verre clair, 100 : verre presque plein.
     var force: Int {
         get { min(max(magasin.integer(forKey: "force"), 0), 100) }
-        set { ecrire(newValue, "force") }
+        set {
+            // Un glissement repasse souvent par la même valeur.
+            guard newValue != force else { return }
+            ecrire(newValue, "force")
+        }
     }
 
     var couleur: String {

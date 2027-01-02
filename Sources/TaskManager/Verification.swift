@@ -86,6 +86,7 @@ enum Verification {
         panneau.reglerVerre()
         attendre(0.6)
         photographier("06-teinte")
+        let teinte = teinteLegere(prefs)
         let haut = panneau.cadreVisible.maxY, avant = panneau.cadreVisible.height
         panneau.saisir("co")
         attendre(0.8)
@@ -154,7 +155,7 @@ enum Verification {
         let bascule = basculeCorrecte(service, fenetres)
         photographierReglages()
         return refuses.isEmpty && auSurvol && repos == 14 && abs(ouvert - 432) < 1 && avecRecentes && replie == 14 && rechercheOuverte
-            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles
+            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles && teinte
     }
 
     /// Les deux autres styles de sélection, panneau ouvert : changés dans les réglages, ils s'appliquent tout de suite.
@@ -189,6 +190,39 @@ enum Verification {
         return corrects
     }
 
+    /// Glisse l'intensité du verre, panneau et bulle ouverts. Compare au chemin complet, suivi par les autres réglages.
+    private static func teinteLegere(_ prefs: Preferences) -> Bool {
+        func mesurer(_ changer: (Int) -> Void) -> (ms: Double, reconstructions: Int) {
+            ContenuPanneau.reconstructions = 0
+            let debut = CACurrentMediaTime()
+            for i in 1...30 {
+                changer(i * 3)
+                NSApp.windows.filter(\.isVisible).forEach { $0.displayIfNeeded() }
+                CATransaction.flush()
+            }
+            return ((CACurrentMediaTime() - debut) * 1000 / 30, ContenuPanneau.reconstructions)
+        }
+        prefs.teinteAuto = false
+        prefs.force = 0
+        attendre(0.5)
+        let complet = mesurer {
+            UserDefaults.standard.set($0, forKey: "force")
+            NotificationCenter.default.post(name: Preferences.changement, object: prefs)
+        }
+        prefs.force = 0
+        attendre(0.5)
+        let leger = mesurer { prefs.force = $0 }
+        print(String(format: "un cran de teinte : %.1f ms, contre %.1f ms en refaisant tout", leger.ms, complet.ms))
+        let reussi = leger.reconstructions == 0 && complet.reconstructions == 30
+        print("\(reussi ? "✓" : "✗") la teinte change sans refaire la liste : \(leger.reconstructions) fois, contre \(complet.reconstructions)")
+        attendre(0.4)
+        photographier("06b-teinte-glissee")
+        prefs.force = 60
+        prefs.teinteAuto = true
+        attendre(0.4)
+        return reussi
+    }
+
     private static func visible(_ p: Panneau) -> CGFloat {
         let ecran = NSScreen.screens.first?.frame ?? .zero
         return Preferences.partagees.cote == .gauche ? p.cadreVisible.maxX - ecran.minX : ecran.maxX - p.cadreVisible.minX
@@ -211,8 +245,13 @@ enum Verification {
         prefs.reglette = .toujours
         partir()
         controler("la réglette mesure 32 points au repos", largeur() == 32)
+        final class Compteur { var valeur = 0 }
+        let tailles = Compteur()
+        let suivi = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panneau.plaqueReglette, queue: nil) { _ in tailles.valeur += 1 }
         aller(20)
         controler("elle grossit à l'approche", largeur() == 40 && !panneau.estOuvert)
+        NotificationCenter.default.removeObserver(suivi)
+        controler("sa fenêtre ne change de taille qu'une fois (\(tailles.valeur))", tailles.valeur <= 1)
         photographier("14b-reglette-approchee")
         cliquer(20, y)
         attendre(0.8)

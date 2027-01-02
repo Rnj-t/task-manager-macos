@@ -113,9 +113,10 @@ final class Verre: NSGlassEffectView {
         contentView = plateau
         teinter()
         observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) {
-            [weak self] _ in
+            [weak self] n in
             self?.teinter()
-            self?.contenu.redessiner()
+            // L'intensité ne change que le voile et le texte secondaire : les images et leurs ombres restent comme elles sont.
+            if Preferences.intensiteSeule(n) { self?.contenu.redessinerTextes() } else { self?.contenu.redessiner() }
         }
         observateurAcces = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.teinter() }
@@ -128,12 +129,15 @@ final class Verre: NSGlassEffectView {
         if let observateurAcces { NSWorkspace.shared.notificationCenter.removeObserver(observateurAcces) }
     }
 
+    /// Redonner au verre le style qu'il a déjà peut le faire recalculer.
+    private func adopter(_ nouveau: NSGlassEffectView.Style) { if style != nouveau { style = nouveau } }
+
     private func teinter() {
         let p = Preferences.partagees
         guard !p.teinteAuto, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
             // Le verre ordinaire de macOS suit le choix Clair ou Teinté de Réglages Système.
             // Avec « Réduire la transparence », c'est aussi le seul qui reste lisible.
-            style = .regular
+            adopter(.regular)
             voile.couleur = .clear
             return
         }
@@ -147,7 +151,7 @@ final class Verre: NSGlassEffectView {
             clair = clair.blended(withFraction: 0.26, of: NSColor(code: p.couleur)) ?? clair
             sombre = sombre.blended(withFraction: 0.32, of: NSColor(code: p.couleur)) ?? sombre
         }
-        style = .clear
+        adopter(.clear)
         voile.couleur = discret
             ? .selonMode(clair.withAlphaComponent(dose(0.06, 0.32, 0.66)), sombre.withAlphaComponent(dose(0.1, 0.36, 0.66)))
             : .selonMode(clair.withAlphaComponent(dose(0.46, 0.66, 0.94)), sombre.withAlphaComponent(dose(0.56, 0.76, 0.95)))
@@ -309,6 +313,12 @@ extension NSView {
     func redessiner() {
         needsDisplay = true
         subviews.forEach { $0.redessiner() }
+    }
+
+    /// Redessine seulement les textes, dont la couleur suit l'intensité du verre.
+    func redessinerTextes() {
+        if self is NSTextField { needsDisplay = true }
+        subviews.forEach { $0.redessinerTextes() }
     }
 }
 
