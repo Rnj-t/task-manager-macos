@@ -136,9 +136,9 @@ final class ControleTeinte: VueRetournee {
         estomper()
     }
 
-    /// Sur un fond noir, la teinte n'a pas d'effet : le réglage s'estompe et ne répond plus.
-    private func estomper() { alphaValue = Preferences.partagees.fondNoir ? 0.35 : 1 }
-    override func hitTest(_ point: NSPoint) -> NSView? { Preferences.partagees.fondNoir ? nil : super.hitTest(point) }
+    /// Sur un fond uni, la teinte n'a pas d'effet : le réglage s'estompe et ne répond plus.
+    private func estomper() { alphaValue = Preferences.partagees.fondUni ? 0.35 : 1 }
+    override func hitTest(_ point: NSPoint) -> NSView? { Preferences.partagees.fondUni ? nil : super.hitTest(point) }
 
     required init?(coder: NSCoder) { nil }
     deinit { if let observateur { NotificationCenter.default.removeObserver(observateur) } }
@@ -346,15 +346,15 @@ final class BulleVerre: VueRetournee {
         }
         inter.setFrameOrigin(NSPoint(x: Self.taille.width - 18 - inter.frame.width, y: 198 - inter.frame.height / 2))
         addSubview(inter)
-        let fond = texte("Fond noir, sans verre")
+        let fond = texte("Fond uni, sans verre")
         fond.frame = NSRect(x: 18, y: 230, width: 200, height: 17)
         addSubview(fond)
-        let noir = Interrupteur(Preferences.partagees.fondNoir, description: "Fond noir, sans verre") { Preferences.partagees.fondNoir = $0 }
-        noir.setFrameOrigin(NSPoint(x: Self.taille.width - 18 - noir.frame.width, y: 238 - noir.frame.height / 2))
-        addSubview(noir)
-        observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak inter, weak noir] _ in
+        let uni = Interrupteur(Preferences.partagees.fondUni, description: "Fond uni, sans verre") { Preferences.partagees.fondUni = $0 }
+        uni.setFrameOrigin(NSPoint(x: Self.taille.width - 18 - uni.frame.width, y: 238 - uni.frame.height / 2))
+        addSubview(uni)
+        observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak inter, weak uni] _ in
             inter?.state = Preferences.partagees.teinteAuto ? .on : .off
-            noir?.state = Preferences.partagees.fondNoir ? .on : .off
+            uni?.state = Preferences.partagees.fondUni ? .on : .off
         }
     }
 

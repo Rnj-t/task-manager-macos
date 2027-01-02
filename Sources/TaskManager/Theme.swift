@@ -29,7 +29,12 @@ enum Theme {
     static let puce = NSColor.selonMode(NSColor(white: 1, alpha: 0.4), NSColor(white: 1, alpha: 0.14))
     static let danger = NSColor(code: "C4271B")
     /// Carte d'une app, posée sur le verre du panneau : juste de quoi la distinguer, sans cacher le verre.
-    static let carte = NSColor.selonMode(NSColor(white: 1, alpha: 0.24), NSColor(white: 1, alpha: 0.035))
+    /// Sur un fond blanc, un voile blanc ne se verrait pas : la carte y est légèrement grise.
+    static var carte: NSColor {
+        .selonMode(Preferences.partagees.fondUni ? NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.04) : NSColor(white: 1, alpha: 0.24), NSColor(white: 1, alpha: 0.035))
+    }
+    /// Contour d'une surface sans verre.
+    static let filetUni = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.18), NSColor(white: 1, alpha: 0.18))
     static let bouton = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.1), NSColor(white: 1, alpha: 0.16))
 
     static let capsule = NSColor.selonMode(NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.09), NSColor(white: 1, alpha: 0.14))
@@ -80,14 +85,14 @@ enum Theme {
 
 /// Le vrai Liquid Glass de macOS, sous un voile dont l'intensité et la couleur se règlent.
 /// La teinte de macOS ne convient pas ici : même très claire, elle colore toute la plaque.
-/// Avec `Preferences.fondNoir`, la plaque de verre est retirée, et non recouverte : elle ne coûte alors plus rien.
+/// Avec `Preferences.fondUni`, la plaque de verre est retirée, et non recouverte : elle ne coûte alors plus rien.
 final class Verre: NSView {
     let contenu: NSView
     private let voile = Voile()
     private let loupe: Loupe
     private let plateau: Plateau
     private var plaque: NSGlassEffectView?
-    private var noir = false
+    private var uni = false
     private let rayon: CGFloat
     /// Agrandit le contenu, qui garde partout les mesures du design.
     var echelle: CGFloat {
@@ -146,11 +151,11 @@ final class Verre: NSView {
         for v in subviews { v.frame = bounds }
     }
 
-    /// Pose le contenu sur une plaque de verre, ou directement sur un fond noir.
+    /// Pose le contenu sur une plaque de verre, ou directement sur un fond uni.
     private func habiller() {
-        let voulu = Preferences.partagees.fondNoir
-        guard subviews.isEmpty || voulu != noir else { return }
-        noir = voulu
+        let voulu = Preferences.partagees.fondUni
+        guard subviews.isEmpty || voulu != uni else { return }
+        uni = voulu
         // Le contenu change de parent : il perdrait le clavier. Un champ de texte le reçoit par son éditeur.
         let actif = window?.firstResponder as? NSView
         let clavier = ((actif as? NSTextView)?.delegate as? NSView) ?? actif
@@ -159,7 +164,7 @@ final class Verre: NSView {
         plaque?.removeFromSuperview()
         plaque = nil
         plateau.removeFromSuperview()
-        if noir {
+        if uni {
             plateau.translatesAutoresizingMaskIntoConstraints = true
             plateau.frame = bounds
             addSubview(plateau)
@@ -170,28 +175,37 @@ final class Verre: NSView {
             addSubview(p)
             plaque = p
         }
-        // Sur du noir, les textes sont clairs quel que soit le mode de macOS.
-        appearance = noir ? NSAppearance(named: .darkAqua) : nil
         arrondir()
         if let aRendre { window?.makeFirstResponder(aRendre) }
     }
 
     private func arrondir() {
         plaque?.cornerRadius = cornerRadius
-        if noir { plateau.wantsLayer = true }
+        if uni { plateau.wantsLayer = true }
         guard let couche = plateau.layer else { return }
-        couche.cornerRadius = noir ? cornerRadius : 0
+        couche.cornerRadius = uni ? cornerRadius : 0
         couche.cornerCurve = .continuous
-        couche.masksToBounds = noir
-        // Un filet clair : sans lui, le fond se perd devant une fenêtre sombre.
-        couche.borderWidth = noir ? 1 : 0
-        couche.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+        couche.masksToBounds = uni
+        // Sans ce filet, le fond se perd devant une fenêtre de la même couleur.
+        couche.borderWidth = uni ? 1 : 0
+        effectiveAppearance.performAsCurrentDrawingAppearance { couche.borderColor = Theme.filetUni.cgColor }
     }
+
+    /// La couleur d'une couche ne suit pas seule le passage de clair à sombre.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        arrondir()
+    }
+
+    #if ESSAIS
+    /// Clarté du fond affiché, de 0 pour noir à 1 pour blanc.
+    var clarte: CGFloat? { voile.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }.map { $0.alphaComponent == 1 ? $0.greenComponent : -1 } }
+    #endif
 
     private func teinter() {
         let p = Preferences.partagees
-        if noir {
-            voile.couleur = .black
+        if uni {
+            voile.couleur = .selonMode(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
             return
         }
         guard !p.teinteAuto, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
@@ -358,7 +372,7 @@ final class Pastille: NSView {
         if variante == .carte {
             // Un seul filet, sans reflet : les cartes restent calmes. Le gris garde leur contour devant une fenêtre blanche.
             let filet = NSBezierPath(roundedRect: cadre.insetBy(dx: 0.5, dy: 0.5), xRadius: rayon - 0.5, yRadius: rayon - 0.5)
-            (sombre ? NSColor(white: 1, alpha: 0.12) : NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: 0.07)).setStroke()
+            (sombre ? NSColor(white: 1, alpha: 0.12) : NSColor(srgbRed: 0.06, green: 0.14, blue: 0.27, alpha: Preferences.partagees.fondUni ? 0.12 : 0.07)).setStroke()
             return filet.stroke()
         }
         guard variante != .puits else { return }

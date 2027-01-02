@@ -152,11 +152,11 @@ enum Verification {
         attendre(0.4)
 
         let taille = tailleCorrecte(panneau, service, prefs)
-        let noir = noirCorrect(panneau, service, prefs)
+        let uni = uniCorrect(panneau, service, prefs)
         let bascule = basculeCorrecte(service, fenetres)
         photographierReglages()
         return refuses.isEmpty && auSurvol && repos == 14 && abs(ouvert - 432) < 1 && avecRecentes && replie == 14 && rechercheOuverte
-            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles && teinte && noir
+            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles && teinte && uni
     }
 
     /// Les deux autres styles de sélection, panneau ouvert : changés dans les réglages, ils s'appliquent tout de suite.
@@ -224,44 +224,54 @@ enum Verification {
         return reussi
     }
 
-    /// Fond noir : le verre est retiré, puis revient. Réglé panneau ouvert, comme depuis sa bulle.
-    private static func noirCorrect(_ panneau: Panneau, _ service: ServiceFenetres, _ prefs: Preferences) -> Bool {
+    /// Fond uni : le verre est retiré, le fond suit le mode clair ou sombre, puis le verre revient. Réglé panneau ouvert, comme depuis sa bulle.
+    private static func uniCorrect(_ panneau: Panneau, _ service: ServiceFenetres, _ prefs: Preferences) -> Bool {
         var corrects = true
         func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
             let reussi = attendreQue(condition)
             print("\(reussi ? "✓" : "✗") \(nom)")
-            if !reussi { corrects = false }
+            if !reussi { corrects = false; print("  clarté : \(String(describing: panneau.clarte))") }
         }
         deplacerSouris(700, 40)
         attendre(0.5)
         panneau.ouvrir(auClavier: true)
         attendreQue { !panneau.enMouvement }
-        prefs.fondNoir = true
-        controler("fond noir : le verre est retiré, panneau ouvert", panneau.sansVerre && panneau.estOuvert)
+        prefs.fondUni = true
+        controler("fond uni : le verre est retiré, panneau ouvert", panneau.sansVerre && panneau.estOuvert)
         panneau.deplacerPourEssai(1)
-        controler("fond noir : la sélection reste en place", panneau.selectionEnPlace)
-        attendre(0.5)
-        photographier("41-noir-panneau")
-        panneau.reglerVerre()
-        attendre(0.6)
-        photographier("41-noir-bulle")
-        panneau.fermer(anime: false)
-        attendre(0.5)
-        photographier("41-noir-bord")
-        let selecteur = Selecteur(service: service)
-        selecteur.ouvrir(maintenu: false)
-        attendre(1.2)
-        photographier("41-noir-selecteur")
-        selecteur.fermer()
-        let reglages = Reglages()
-        reglages.ouvrir(.apparence)
-        attendre(0.8)
-        photographier("41-noir-reglages")
-        prefs.fondNoir = false
-        controler("fond noir : le verre revient", !panneau.sansVerre)
-        attendre(0.6)
-        photographier("41-verre-revenu-reglages")
-        reglages.fermer()
+        controler("fond uni : la sélection reste en place", panneau.selectionEnPlace)
+        let reglette = prefs.reglette
+        for (mode, apparence, clarte) in [("clair", nil, 1), ("sombre", NSAppearance(named: .darkAqua), 0)] as [(String, NSAppearance?, CGFloat)] {
+            // Le mode change panneau ouvert : le fond doit suivre tout seul.
+            if !panneau.estOuvert { panneau.ouvrir(auClavier: true); attendreQue { !panneau.enMouvement } }
+            NSApp.appearance = apparence
+            controler("fond uni : il suit le mode \(mode)", panneau.clarte == clarte && panneau.estOuvert)
+            attendre(0.6)
+            photographier("41-uni-\(mode)-panneau")
+            panneau.reglerVerre()
+            attendre(0.6)
+            photographier("41-uni-\(mode)-bulle")
+            panneau.fermer(anime: false)
+            prefs.reglette = .toujours
+            attendre(1)
+            photographier("41-uni-\(mode)-reglette")
+            prefs.reglette = reglette
+            attendre(0.4)
+            let selecteur = Selecteur(service: service)
+            selecteur.ouvrir(maintenu: false)
+            attendre(1.2)
+            photographier("41-uni-\(mode)-selecteur")
+            selecteur.fermer()
+            let reglages = Reglages()
+            reglages.ouvrir(.apparence)
+            attendre(0.8)
+            photographier("41-uni-\(mode)-reglages")
+            reglages.fermer()
+            attendre(0.3)
+        }
+        NSApp.appearance = nil
+        prefs.fondUni = false
+        controler("fond uni : le verre revient", !panneau.sansVerre)
         panneau.ouvrir(auClavier: true)
         attendreQue { !panneau.enMouvement }
         attendre(0.5)

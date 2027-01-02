@@ -848,6 +848,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     var cadreReglette: NSRect { fenetreTrait.isVisible ? fenetreTrait.frame : fenetreReglette.cadreVerre }
     var pointsCreux: Int { reglette.pointsCreux }
     #if ESSAIS
+    var clarte: CGFloat? { verre?.clarte }
     var sansVerre: Bool { verre?.estSansVerre == true }
     var plaqueReglette: NSWindow { fenetreReglette }
     #endif
@@ -939,7 +940,9 @@ final class VueReglette: VueRetournee {
             let y = 8 + CGFloat(i) * 40
             let actif = g.fenetres.contains { $0.cle == devant }
             if actif {
-                Pastille.dessiner(.blanche, dans: NSRect(x: CGFloat(Coins.margeReglette), y: y, width: 32 - 2 * CGFloat(Coins.margeReglette), height: 40), rayon: CGFloat(Coins.appActive), apparence: effectiveAppearance)
+                // Du blanc sur un fond blanc ne se verrait pas.
+                let surBlanc = Preferences.partagees.fondUni && !effectiveAppearance.estSombre
+                Pastille.dessiner(surBlanc ? .puits : .blanche, dans: NSRect(x: CGFloat(Coins.margeReglette), y: y, width: 32 - 2 * CGFloat(Coins.margeReglette), height: 40), rayon: CGFloat(Coins.appActive), apparence: effectiveAppearance)
             }
             icones[g.pid]?
                 .draw(in: NSRect(x: 6, y: y + 6, width: 20, height: 20), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

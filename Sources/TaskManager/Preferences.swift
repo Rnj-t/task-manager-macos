@@ -33,7 +33,7 @@ final class Preferences {
         self.magasin = magasin
         magasin.register(defaults: [
             "cote": Bord.gauche.rawValue, "poussee": 1, "reglette": Reglette.bord.rawValue, "confirmer": true,
-            "sobre": false, "taille": 100, "teinteAuto": true, "force": 60, "couleur": "", "fondNoir": false, "majAuto": true,
+            "sobre": false, "taille": 100, "teinteAuto": true, "force": 60, "couleur": "", "fondUni": false, "majAuto": true,
             "curseur": SuiviCurseur.autreEcran.rawValue, "selection": StyleSelection.reflet.rawValue,
         ])
     }
@@ -139,10 +139,10 @@ final class Preferences {
         set { ecrire(newValue, "teinteAuto") }
     }
 
-    /// Un fond noir uni remplace le verre : macOS n'a plus ni flou ni reflets à calculer.
-    var fondNoir: Bool {
-        get { magasin.bool(forKey: "fondNoir") }
-        set { ecrire(newValue, "fondNoir") }
+    /// Un fond uni remplace le verre, blanc en mode clair et noir en mode sombre : macOS n'a plus ni flou ni reflets à calculer.
+    var fondUni: Bool {
+        get { magasin.bool(forKey: "fondUni") }
+        set { ecrire(newValue, "fondUni") }
     }
 
     /// 0 : verre clair, 100 : verre presque plein.
