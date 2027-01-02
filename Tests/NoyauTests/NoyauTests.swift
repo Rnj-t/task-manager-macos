@@ -395,3 +395,10 @@ private func version(_ etiquette: String, fichier: String = "Task-Manager.zip", 
     #expect(court("Écran externe") == "Écran externe" && court("Studio Display") == "Studio Display" && court(nil) == nil)
     #expect(court("Écran de travail", autreBureau: true) == "Écran de travail")
 }
+
+@Test func coinsEmboites() {
+    #expect(Coins.panneau == 36 && Coins.selectionRecente == 19 && Coins.carteSelecteur == 20)
+    #expect(Coins.bulleTeinte == 31 && Coins.bulleRangement == 32)
+    #expect(Coins.appActive == 14 && Coins.message == 26)
+    #expect(Coins.dans(4, marge: 8) == 0)
+}

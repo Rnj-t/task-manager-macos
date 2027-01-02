@@ -326,7 +326,7 @@ private final class ContenuSelecteur: VueRetournee {
                 c.attenuer(estompe && i != choix, anime: anime)
             }
         }
-        lentille.viser(cartes.indices.contains(choix) ? cartes[choix].frame : nil, cle: cartes.indices.contains(choix) ? cartes[choix].cle : nil, rayon: 20, glisse: glisse)
+        lentille.viser(cartes.indices.contains(choix) ? cartes[choix].frame : nil, cle: cartes.indices.contains(choix) ? cartes[choix].cle : nil, rayon: CGFloat(Coins.carteSelecteur), glisse: glisse)
     }
 
     func poser(_ image: NSImage?, _ i: Int) { if cartes.indices.contains(i) { cartes[i].vignette.image = image } }
@@ -343,8 +343,8 @@ private final class CarteSelecteur: VueRetournee {
         cle = f.cle
         super.init(frame: frame)
         let l = CGFloat(mesures.vignette), h = CGFloat(mesures.hauteurVignette)
-        vignette.cadre = NSRect(x: 8, y: 8, width: l, height: h)
-        vignette.rayon = 12
+        vignette.cadre = NSRect(x: CGFloat(Coins.margeCarteSelecteur), y: CGFloat(Coins.margeCarteSelecteur), width: l, height: h)
+        vignette.rayon = CGFloat(Coins.vignette)
         vignette.icone = NSRunningApplication(processIdentifier: f.pid)?.icon
         vignette.pastille = (38, 6, 8)
         vignette.image = image

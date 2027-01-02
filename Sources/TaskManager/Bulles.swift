@@ -8,7 +8,8 @@ final class BulleRangement: VueRetournee {
 
     /// `suites` : lignes de texte sous les quatre places.
     init(titre: String, survol: @escaping (Rangement?) -> Void, choix: @escaping (Rangement) -> Void, suites: [(String, () -> Void)]) {
-        hauteur = 142 + CGFloat(suites.count) * 42
+        // Les tuiles finissent à 122, chaque ligne de texte en ajoute 42.
+        hauteur = 122 + CGFloat(suites.count) * 42 + CGFloat(Coins.margeBulle)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.largeur, height: hauteur))
         let champ = texte("Ranger « \(titre) »", taille: 15, graisse: .semibold)
         champ.frame = NSRect(x: 18, y: 16, width: Self.largeur - 36, height: 20)
@@ -67,7 +68,7 @@ private final class TuilePlace: VueRetournee {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        if chaude { Pastille.dessiner(.teinte, dans: bounds, rayon: 14, apparence: effectiveAppearance) }
+        if chaude { Pastille.dessiner(.teinte, dans: bounds, rayon: CGFloat(Coins.tuile), apparence: effectiveAppearance) }
         let couleur = chaude ? NSColor.white : Theme.encre
         let style = NSMutableParagraphStyle()
         style.alignment = .center
@@ -292,11 +293,11 @@ final class Interrupteur: NSControl {
     override var acceptsFirstResponder: Bool { true }
     override var focusRingMaskBounds: NSRect { bounds }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 13, yRadius: 13).fill() }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: CGFloat(Coins.interrupteur), yRadius: CGFloat(Coins.interrupteur)).fill() }
 
     override func draw(_ dirtyRect: NSRect) {
         (state == .on ? Theme.accent : Theme.puits).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 13, yRadius: 13).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: CGFloat(Coins.interrupteur), yRadius: CGFloat(Coins.interrupteur)).fill()
         NSGraphicsContext.saveGraphicsState()
         let ombre = NSShadow()
         ombre.shadowColor = NSColor(white: 0, alpha: 0.3)
@@ -326,7 +327,8 @@ final class Interrupteur: NSControl {
 
 /// Teinte du verre, ouverte depuis la goutte du panneau.
 final class BulleVerre: VueRetournee {
-    static let taille = NSSize(width: 316, height: 276)
+    /// Le dernier interrupteur finit à 251 : la marge du bas est celle des côtés.
+    static let taille = NSSize(width: 316, height: 251 + CGFloat(Coins.margeBulle))
 
     init() {
         super.init(frame: NSRect(origin: .zero, size: Self.taille))

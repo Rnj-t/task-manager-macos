@@ -193,7 +193,7 @@ final class Message {
         })
         let f = Flottante()
         f.peutPrendreLeClavier = false
-        f.vitrer(contenu, rayon: 26, echelle: Preferences.partagees.echelle(sur: ecran))
+        f.vitrer(contenu, rayon: CGFloat(Coins.message), echelle: Preferences.partagees.echelle(sur: ecran))
         let taille = NSSize(width: 440, height: 52) * f.echelle
         f.cadreVerre = NSRect(x: zone.midX - taille.width / 2, y: zone.minY + 16, width: taille.width, height: taille.height)
         f.orderFrontRegardless()

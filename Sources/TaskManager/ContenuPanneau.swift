@@ -163,7 +163,7 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
         let x = Self.debord
         var y = Self.debord + CGFloat(m.recentes)
         for (i, carte) in plan.cartes.enumerated() {
-            let fond = Pastille(.carte, rayon: 18, frame: NSRect(x: x, y: y + CGFloat(carte.y), width: utile, height: CGFloat(carte.hauteur)))
+            let fond = Pastille(.carte, rayon: CGFloat(Coins.carte), frame: NSRect(x: x, y: y + CGFloat(carte.y), width: utile, height: CGFloat(carte.hauteur)))
             poser(fond, rang: i + 1, sousLaSelection: true)
         }
         // Les filets commencent sous le titre, pas sous la vignette.
@@ -352,8 +352,13 @@ final class ContenuPanneau: VueRetournee, NSSearchFieldDelegate {
             for f in filets { f.marquer(chaude: entouree ? chaude : nil, estompe: estompe, anime: anime) }
         }
         // Autour d'une vignette récente, la sélection déborde un peu.
-        lentille.viser(vue.map { $0 is CarteRecente ? NSRect(x: $0.frame.minX - 7, y: $0.frame.minY - 7, width: $0.frame.width + 14, height: $0.frame.height + 13) : $0.frame },
-                       cle: chaude, rayon: vue is CarteRecente ? 18 : 18 - CGFloat(mesures.marge), glisse: defiler)
+        let recente = vue is CarteRecente, debord = CGFloat(Coins.debordRecente)
+        var cadre = vue?.frame
+        if recente, let c = cadre {
+            cadre = NSRect(x: c.minX - debord, y: c.minY - debord, width: c.width + 2 * debord, height: c.height + 2 * debord - 1)
+        }
+        let rayon = recente ? Coins.selectionRecente : Coins.dans(Coins.carte, marge: mesures.marge)
+        lentille.viser(cadre, cle: chaude, rayon: CGFloat(rayon), glisse: defiler)
         guard defiler, let vue else { return }
         // La ligne choisie reste entre les deux fondus.
         liste.scrollToVisible(defilement.layer?.mask == nil ? vue.frame : vue.frame.insetBy(dx: 0, dy: -Self.fondu))
@@ -458,7 +463,7 @@ final class CarteRecente: VueCible {
     init(cle: String, fenetre: Fenetre, actions: ActionsPanneau?, image: NSImage?) {
         titre = texte(fenetre.libelle, taille: 13, graisse: .medium)
         super.init(cle: cle, fenetre: fenetre, actions: actions)
-        vignette.rayon = 12
+        vignette.rayon = CGFloat(Coins.vignette)
         vignette.icone = NSRunningApplication(processIdentifier: fenetre.pid)?.icon
         vignette.pastille = (27, 5, 6)
         vignette.image = image

@@ -22,7 +22,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     private lazy var fenetreReglette: Flottante = {
         let f = Flottante(niveau: .statusBar)
         f.ignoresMouseEvents = true
-        f.vitrer(reglette, rayon: 16)
+        f.vitrer(reglette, rayon: CGFloat(Coins.reglette))
         return f
     }()
     /// Le trait fin a sa propre fenêtre : une plaque de verre ne descend pas sous 10 points de large.
@@ -83,7 +83,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         self.service = service
         super.init()
         contenu.actions = self
-        verre = fenetre.vitrer(contenu, rayon: 36, profond: true)
+        verre = fenetre.vitrer(contenu, rayon: CGFloat(Coins.panneau), profond: true)
         fenetre.contentView?.wantsLayer = true
         fenetre.delegate = self
         fenetre.becomesKeyOnlyIfNeeded = true
@@ -258,7 +258,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     private func dimensionner(_ cadre: NSRect) {
         fenetreReglette.cadreVerre = cadre
-        let rayon = min(16 * k, cadre.width / 2)
+        let rayon = min(CGFloat(Coins.reglette) * k, cadre.width / 2)
         if let verre = reglette.superviewVerre, verre.cornerRadius != rayon { verre.cornerRadius = rayon }
     }
 
@@ -725,7 +725,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
 
     // MARK: Bulles
 
-    private func ouvrirBulle(_ vue: NSView, y: (NSRect) -> CGFloat, clavier: Bool) {
+    private func ouvrirBulle(_ vue: NSView, rayon: Double, y: (NSRect) -> CGFloat, clavier: Bool) {
         fermerBulle()
         let c = fenetre.cadreVerre
         let taille = vue.frame.size * k
@@ -734,7 +734,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         let b = Flottante()
         b.peutPrendreLeClavier = clavier
         b.becomesKeyOnlyIfNeeded = true
-        b.vitrer(vue, rayon: 26, echelle: k)
+        b.vitrer(vue, rayon: CGFloat(rayon), echelle: k)
         let bas = min(max(y(c), zone.minY + 8), zone.maxY - taille.height - 8)
         b.cadreVerre = NSRect(x: x, y: bas, width: taille.width, height: taille.height)
         b.apparaitre()
@@ -752,7 +752,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
         apercuBureau.cacher()
         let vue = BulleVerre()
         // Face au bouton, en haut du panneau.
-        ouvrirBulle(vue, y: { [k] in $0.maxY - vue.frame.height * k }, clavier: true)
+        ouvrirBulle(vue, rayon: Coins.bulleTeinte, y: { [k] in $0.maxY - vue.frame.height * k }, clavier: true)
     }
 
     func activerApercus() {
@@ -787,7 +787,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
             self?.ranger([(f, place.cadre(dans: zone))], "« \(f.libelle) » \(place.resultat)")
         }, suites: suites)
         let milieu = (ligne.midY + vue.frame.height / 2) * k
-        ouvrirBulle(vue, y: { $0.maxY - milieu }, clavier: false)
+        ouvrirBulle(vue, rayon: Coins.bulleRangement, y: { $0.maxY - milieu }, clavier: false)
     }
 
     /// Range la fenêtre active, depuis un raccourci clavier.
@@ -939,7 +939,7 @@ final class VueReglette: VueRetournee {
             let y = 8 + CGFloat(i) * 40
             let actif = g.fenetres.contains { $0.cle == devant }
             if actif {
-                Pastille.dessiner(.blanche, dans: NSRect(x: 2, y: y, width: 28, height: 40), rayon: 10, apparence: effectiveAppearance)
+                Pastille.dessiner(.blanche, dans: NSRect(x: CGFloat(Coins.margeReglette), y: y, width: 32 - 2 * CGFloat(Coins.margeReglette), height: 40), rayon: CGFloat(Coins.appActive), apparence: effectiveAppearance)
             }
             icones[g.pid]?
                 .draw(in: NSRect(x: 6, y: y + 6, width: 20, height: 20), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

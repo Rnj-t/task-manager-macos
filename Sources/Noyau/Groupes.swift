@@ -60,7 +60,7 @@ public struct MesuresCarte: Equatable, Sendable {
     public var largeur: Double
     public var hauteurVignette: Double
 
-    public var vignette: Double { largeur - 16 }
+    public var vignette: Double { largeur - 2 * Coins.margeCarteSelecteur }
     public var hauteur: Double { hauteurVignette + 62 }
 }
 
