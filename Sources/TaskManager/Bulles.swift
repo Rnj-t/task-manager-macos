@@ -130,8 +130,14 @@ final class ControleTeinte: VueRetournee {
         observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak self] _ in
             self?.montrer(Self.force)
             self?.pastilles.forEach { $0.needsDisplay = true }
+            self?.estomper()
         }
+        estomper()
     }
+
+    /// Sur un fond noir, la teinte n'a pas d'effet : le réglage s'estompe et ne répond plus.
+    private func estomper() { alphaValue = Preferences.partagees.fondNoir ? 0.35 : 1 }
+    override func hitTest(_ point: NSPoint) -> NSView? { Preferences.partagees.fondNoir ? nil : super.hitTest(point) }
 
     required init?(coder: NSCoder) { nil }
     deinit { if let observateur { NotificationCenter.default.removeObserver(observateur) } }
@@ -320,7 +326,7 @@ final class Interrupteur: NSControl {
 
 /// Teinte du verre, ouverte depuis la goutte du panneau.
 final class BulleVerre: VueRetournee {
-    static let taille = NSSize(width: 316, height: 236)
+    static let taille = NSSize(width: 316, height: 276)
 
     init() {
         super.init(frame: NSRect(origin: .zero, size: Self.taille))
@@ -338,8 +344,15 @@ final class BulleVerre: VueRetournee {
         }
         inter.setFrameOrigin(NSPoint(x: Self.taille.width - 18 - inter.frame.width, y: 198 - inter.frame.height / 2))
         addSubview(inter)
-        observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak inter] _ in
+        let fond = texte("Fond noir, sans verre")
+        fond.frame = NSRect(x: 18, y: 230, width: 200, height: 17)
+        addSubview(fond)
+        let noir = Interrupteur(Preferences.partagees.fondNoir, description: "Fond noir, sans verre") { Preferences.partagees.fondNoir = $0 }
+        noir.setFrameOrigin(NSPoint(x: Self.taille.width - 18 - noir.frame.width, y: 238 - noir.frame.height / 2))
+        addSubview(noir)
+        observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) { [weak inter, weak noir] _ in
             inter?.state = Preferences.partagees.teinteAuto ? .on : .off
+            noir?.state = Preferences.partagees.fondNoir ? .on : .off
         }
     }
 

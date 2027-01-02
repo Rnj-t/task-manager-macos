@@ -203,7 +203,10 @@ private final class ContenuReglages: VueRetournee, NSTableViewDataSource, NSTabl
 
     func preferencesChangees() {
         // Le curseur de teinte se met à jour seul : reconstruire la page couperait le glissement.
-        if rubrique != .apparence { redessinerBientot() } else { interAuto?.state = prefs.teinteAuto ? .on : .off }
+        if rubrique != .apparence { redessinerBientot() } else {
+            interAuto?.state = prefs.teinteAuto ? .on : .off
+            choixFond?.selectedSegment = prefs.fondNoir ? 1 : 0
+        }
     }
 
     private var travail: DispatchWorkItem?
@@ -217,6 +220,7 @@ private final class ContenuReglages: VueRetournee, NSTableViewDataSource, NSTabl
     }
 
     private weak var interAuto: InterrupteurMac?
+    private weak var choixFond: SegmentsMac?
 
     func majChangee() { if rubrique == .general { dessinerPage() } }
 
@@ -436,6 +440,9 @@ private final class ContenuReglages: VueRetournee, NSTableViewDataSource, NSTabl
         let auto = InterrupteurMac(prefs.teinteAuto, description: "Teinte d’origine") { [prefs] in prefs.teinteAuto = $0 }
         interAuto = auto
         ligne("Suivre le réglage de macOS", controle: auto)
+        let fond = SegmentsMac(["Verre", "Noir uni"], choisi: prefs.fondNoir ? 1 : 0, description: "Fond") { [prefs] in prefs.fondNoir = $0 == 1 }
+        choixFond = fond
+        ligne("Fond", "Le noir uni retire le verre et demande moins de calculs", controle: fond)
         ligne("Sélection des fenêtres", "Dans le panneau et ⌥Tab", controle: SegmentsMac(
             ["Reflet", "Mise au point", "Contour fin"], choisi: StyleSelection.allCases.firstIndex(of: prefs.styleSelection) ?? 0,
             description: "Sélection des fenêtres"

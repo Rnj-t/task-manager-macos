@@ -848,6 +848,7 @@ final class Panneau: NSObject, NSWindowDelegate, ActionsPanneau {
     var cadreReglette: NSRect { fenetreTrait.isVisible ? fenetreTrait.frame : fenetreReglette.cadreVerre }
     var pointsCreux: Int { reglette.pointsCreux }
     #if ESSAIS
+    var sansVerre: Bool { verre?.estSansVerre == true }
     var plaqueReglette: NSWindow { fenetreReglette }
     #endif
     func survolerPourEssai(_ rang: Int) {

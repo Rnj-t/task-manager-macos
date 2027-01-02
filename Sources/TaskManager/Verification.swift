@@ -152,10 +152,11 @@ enum Verification {
         attendre(0.4)
 
         let taille = tailleCorrecte(panneau, service, prefs)
+        let noir = noirCorrect(panneau, service, prefs)
         let bascule = basculeCorrecte(service, fenetres)
         photographierReglages()
         return refuses.isEmpty && auSurvol && repos == 14 && abs(ouvert - 432) < 1 && avecRecentes && replie == 14 && rechercheOuverte
-            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles && teinte
+            && deplacees.isEmpty && aDroite && bascule && hautFixe && icones && taille && selection && styles && teinte && noir
     }
 
     /// Les deux autres styles de sélection, panneau ouvert : changés dans les réglages, ils s'appliquent tout de suite.
@@ -221,6 +222,53 @@ enum Verification {
         prefs.teinteAuto = true
         attendre(0.4)
         return reussi
+    }
+
+    /// Fond noir : le verre est retiré, puis revient. Réglé panneau ouvert, comme depuis sa bulle.
+    private static func noirCorrect(_ panneau: Panneau, _ service: ServiceFenetres, _ prefs: Preferences) -> Bool {
+        var corrects = true
+        func controler(_ nom: String, _ condition: @autoclosure () -> Bool) {
+            let reussi = attendreQue(condition)
+            print("\(reussi ? "✓" : "✗") \(nom)")
+            if !reussi { corrects = false }
+        }
+        deplacerSouris(700, 40)
+        attendre(0.5)
+        panneau.ouvrir(auClavier: true)
+        attendreQue { !panneau.enMouvement }
+        prefs.fondNoir = true
+        controler("fond noir : le verre est retiré, panneau ouvert", panneau.sansVerre && panneau.estOuvert)
+        panneau.deplacerPourEssai(1)
+        controler("fond noir : la sélection reste en place", panneau.selectionEnPlace)
+        attendre(0.5)
+        photographier("41-noir-panneau")
+        panneau.reglerVerre()
+        attendre(0.6)
+        photographier("41-noir-bulle")
+        panneau.fermer(anime: false)
+        attendre(0.5)
+        photographier("41-noir-bord")
+        let selecteur = Selecteur(service: service)
+        selecteur.ouvrir(maintenu: false)
+        attendre(1.2)
+        photographier("41-noir-selecteur")
+        selecteur.fermer()
+        let reglages = Reglages()
+        reglages.ouvrir(.apparence)
+        attendre(0.8)
+        photographier("41-noir-reglages")
+        prefs.fondNoir = false
+        controler("fond noir : le verre revient", !panneau.sansVerre)
+        attendre(0.6)
+        photographier("41-verre-revenu-reglages")
+        reglages.fermer()
+        panneau.ouvrir(auClavier: true)
+        attendreQue { !panneau.enMouvement }
+        attendre(0.5)
+        photographier("41-verre-revenu-panneau")
+        panneau.fermer(anime: false)
+        attendre(0.4)
+        return corrects
     }
 
     private static func visible(_ p: Panneau) -> CGFloat {

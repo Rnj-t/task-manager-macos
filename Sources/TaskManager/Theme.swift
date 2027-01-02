@@ -80,10 +80,14 @@ enum Theme {
 
 /// Le vrai Liquid Glass de macOS, sous un voile dont l'intensité et la couleur se règlent.
 /// La teinte de macOS ne convient pas ici : même très claire, elle colore toute la plaque.
-final class Verre: NSGlassEffectView {
+/// Avec `Preferences.fondNoir`, la plaque de verre est retirée, et non recouverte : elle ne coûte alors plus rien.
+final class Verre: NSView {
     let contenu: NSView
     private let voile = Voile()
     private let loupe: Loupe
+    private let plateau: Plateau
+    private var plaque: NSGlassEffectView?
+    private var noir = false
     private let rayon: CGFloat
     /// Agrandit le contenu, qui garde partout les mesures du design.
     var echelle: CGFloat {
@@ -93,6 +97,10 @@ final class Verre: NSGlassEffectView {
             loupe.echelle = echelle
         }
     }
+    var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { arrondir() } } }
+    /// Le verre répond au pointeur.
+    var effectIsInteractive = false { didSet { plaque?.effectIsInteractive = effectIsInteractive } }
+    var estSansVerre: Bool { plaque == nil }
     private var observateur: NSObjectProtocol?
     private var observateurAcces: NSObjectProtocol?
     /// Sans texte à lire, le verre peut être plus transparent : c'est le cas du bord au repos.
@@ -102,18 +110,20 @@ final class Verre: NSGlassEffectView {
         self.contenu = contenu
         self.rayon = rayon
         self.echelle = echelle
-        loupe = Loupe(contenu, echelle: echelle)
+        let loupe = Loupe(contenu, echelle: echelle)
+        self.loupe = loupe
+        plateau = Plateau(frame: loupe.frame)
         super.init(frame: .zero)
         cornerRadius = rayon * echelle
-        let plateau = Plateau(frame: loupe.frame)
         // Le plateau ne redimensionne ses vues que s'il change de taille : un contenu déjà à la bonne taille n'aurait pas de voile.
         voile.frame = plateau.bounds
         plateau.addSubview(voile)
         plateau.addSubview(loupe)
-        contentView = plateau
+        habiller()
         teinter()
         observateur = NotificationCenter.default.addObserver(forName: Preferences.changement, object: nil, queue: .main) {
             [weak self] n in
+            self?.habiller()
             self?.teinter()
             // L'intensité ne change que le voile et le texte secondaire : les images et leurs ombres restent comme elles sont.
             if Preferences.intensiteSeule(n) { self?.contenu.redessinerTextes() } else { self?.contenu.redessiner() }
@@ -130,10 +140,60 @@ final class Verre: NSGlassEffectView {
     }
 
     /// Redonner au verre le style qu'il a déjà peut le faire recalculer.
-    private func adopter(_ nouveau: NSGlassEffectView.Style) { if style != nouveau { style = nouveau } }
+    private func adopter(_ nouveau: NSGlassEffectView.Style) { if let plaque, plaque.style != nouveau { plaque.style = nouveau } }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        for v in subviews { v.frame = bounds }
+    }
+
+    /// Pose le contenu sur une plaque de verre, ou directement sur un fond noir.
+    private func habiller() {
+        let voulu = Preferences.partagees.fondNoir
+        guard subviews.isEmpty || voulu != noir else { return }
+        noir = voulu
+        // Le contenu change de parent : il perdrait le clavier. Un champ de texte le reçoit par son éditeur.
+        let actif = window?.firstResponder as? NSView
+        let clavier = ((actif as? NSTextView)?.delegate as? NSView) ?? actif
+        let aRendre = clavier.flatMap { $0.isDescendant(of: self) ? $0 : nil }
+        plaque?.contentView = nil
+        plaque?.removeFromSuperview()
+        plaque = nil
+        plateau.removeFromSuperview()
+        if noir {
+            plateau.translatesAutoresizingMaskIntoConstraints = true
+            plateau.frame = bounds
+            addSubview(plateau)
+        } else {
+            let p = NSGlassEffectView(frame: bounds)
+            p.effectIsInteractive = effectIsInteractive
+            p.contentView = plateau
+            addSubview(p)
+            plaque = p
+        }
+        // Sur du noir, les textes sont clairs quel que soit le mode de macOS.
+        appearance = noir ? NSAppearance(named: .darkAqua) : nil
+        arrondir()
+        if let aRendre { window?.makeFirstResponder(aRendre) }
+    }
+
+    private func arrondir() {
+        plaque?.cornerRadius = cornerRadius
+        if noir { plateau.wantsLayer = true }
+        guard let couche = plateau.layer else { return }
+        couche.cornerRadius = noir ? cornerRadius : 0
+        couche.cornerCurve = .continuous
+        couche.masksToBounds = noir
+        // Un filet clair : sans lui, le fond se perd devant une fenêtre sombre.
+        couche.borderWidth = noir ? 1 : 0
+        couche.borderColor = NSColor(white: 1, alpha: 0.18).cgColor
+    }
 
     private func teinter() {
         let p = Preferences.partagees
+        if noir {
+            voile.couleur = .black
+            return
+        }
         guard !p.teinteAuto, !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
             // Le verre ordinaire de macOS suit le choix Clair ou Teinté de Réglages Système.
             // Avec « Réduire la transparence », c'est aussi le seul qui reste lisible.
